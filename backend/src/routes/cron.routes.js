@@ -6,7 +6,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const { runLifecycle } = require('../services/group.service');
 
 /** Vercel Cron (or any scheduler) calls this to advance overdue group transitions. */
-router.post('/lifecycle', asyncHandler(async (req, res) => {
+const lifecycleHandler = asyncHandler(async (req, res) => {
   const authHeader = req.headers.authorization || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
   const provided = bearer || req.headers['x-cron-secret'] || req.query.secret;
@@ -15,6 +15,9 @@ router.post('/lifecycle', asyncHandler(async (req, res) => {
   }
   const results = await runLifecycle();
   return ok(res, { results });
-}));
+});
+
+router.get('/lifecycle', lifecycleHandler);
+router.post('/lifecycle', lifecycleHandler);
 
 module.exports = router;

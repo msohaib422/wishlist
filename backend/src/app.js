@@ -17,7 +17,11 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-const allowedOrigins = [config.clientUrl, 'http://localhost:5173', 'http://localhost:3000'].filter(Boolean);
+const vercelOrigins = [
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '',
+].filter(Boolean);
+const allowedOrigins = [config.clientUrl, ...vercelOrigins, 'http://localhost:5173', 'http://localhost:3000'].filter(Boolean);
 app.use(
   cors({
     credentials: true,

@@ -52,7 +52,13 @@ if (isProd && config.jwt.secret === 'dev-only-insecure-secret-change-me') {
   // Fail fast rather than run production with a known secret.
   // eslint-disable-next-line no-console
   console.error('FATAL: JWT_SECRET must be set in production.');
-  process.exit(1);
+  throw new Error('JWT_SECRET must be set in production.');
+}
+
+if (isProd && (!process.env.MONGODB_URI || /127\.0\.0\.1|localhost/.test(process.env.MONGODB_URI))) {
+  // eslint-disable-next-line no-console
+  console.error('FATAL: MONGODB_URI must point to a production database in production.');
+  throw new Error('MONGODB_URI must point to a production database in production.');
 }
 
 module.exports = config;
