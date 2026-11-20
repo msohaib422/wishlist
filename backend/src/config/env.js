@@ -4,6 +4,7 @@
  */
 const path = require('path');
 // Load the monorepo root .env first, then a backend-local .env (which wins).
+require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 

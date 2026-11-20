@@ -50,7 +50,7 @@ export default function LoginPage() {
         <p className="font-bold text-ink">Demo accounts (after seeding)</p>
         <p className="mt-1">Buyer: aarav@example.com / Buyer@1234</p>
         <p>Dealer: dealer@example.com / Dealer@1234</p>
-        <p>Admin: admin@wishlist.in / Admin@1234</p>
+        <p>Admin: admin@gmail.com / 12345678</p>
       </div>
     </AuthShell>
   )

@@ -45,12 +45,12 @@ async function seed() {
 
   // findOneAndUpdate does not run the model's pre('save') hash hook — hash explicitly.
   const [adminHash, buyerHash, dealerHash] = await Promise.all([
-    bcrypt.hash(process.env.ADMIN_PASSWORD || 'Admin@1234', 12),
+    bcrypt.hash(process.env.ADMIN_PASSWORD || '12345678', 12),
     bcrypt.hash('Buyer@1234', 12),
     bcrypt.hash('Dealer@1234', 12),
   ]);
 
-  const adminEmail = process.env.ADMIN_EMAIL || 'admin@wishlist.in';
+  const adminEmail = process.env.ADMIN_EMAIL || 'admin@gmail.com';
   const admin = await User.findOneAndUpdate(
     { email: adminEmail },
     {
@@ -66,7 +66,7 @@ async function seed() {
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
-  logger.info(`Admin ready: ${admin.email} / ${process.env.ADMIN_PASSWORD || 'Admin@1234'}`);
+  logger.info(`Admin ready: ${admin.email} / ${process.env.ADMIN_PASSWORD || '12345678'}`);
 
   const manufacturers = [
     ['Maruti Suzuki', 'India', true],
@@ -281,7 +281,7 @@ async function seed() {
   }
 
   logger.info('Seed complete.');
-  logger.info('Credentials → admin: admin@wishlist.in / Admin@1234 · dealer: dealer@example.com / Dealer@1234 · buyer: aarav@example.com / Buyer@1234');
+  logger.info('Credentials → admin: admin@gmail.com / 12345678 · dealer: dealer@example.com / Dealer@1234 · buyer: aarav@example.com / Buyer@1234');
   return { admin, buyers, dealer };
 }
 
