@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Upload, FileText, Trash2, BadgeCheck, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { toast } from 'sonner'
+import api from '../../lib/api'
+import { PageHeader } from '../../components/ui/Misc'
+import { StatusBadge } from '../../components/ui/Badge'
+import { Card, CardHeader, CardBody } from '../../components/ui/Card'
+import { LoadingState } from '../../components/ui/States'
+import { Input, Textarea } from '../../components/ui/Input'
+import Button from '../../components/ui/Button'
+import { DOCUMENT_TYPES } from '../../lib/constants'
+import { formatDate } from '../../lib/utils'
+
+export default function VerificationPage() {
+  const queryClient = useQueryClient()
+  const [docType, setDocType] = useState('business_registration')
+  const [file, setFile] = useState(null)
+  const { data, isLoading } = useQuery({ queryKey: ['dealer', 'profile'], queryFn: () => api.get('/dealer/profile/me') })
+  const dealer = data?.data?.dealer
+  const { register, handleSubmit, reset } = useForm()
+
+  useEffect(() => {
+    if (dealer) {
+      reset({
+        businessName: dealer.businessName, businessType: dealer.businessType, gstin: dealer.gstin, phone: dealer.phone,
+        line1: dealer.address?.line1, line2: dealer.address?.line2, city: dealer.address?.city, state: dealer.address?.state,
+        pincode: dealer.address?.pincode, description: dealer.description, website: dealer.website,
+        serviceAreas: (dealer.serviceAreas || []).join(', '), yearsInBusiness: dealer.yearsInBusiness,
+      })
+    }
+  }, [dealer, reset])
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['dealer', 'profile'] })
+  const save = useMutation({
+    mutationFn: (values) => api.patch('/dealer/profile', values),
+    onSuccess: () => { toast.success('Business profile saved'); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not save'),
+  })
+  const upload = useMutation({
+    mutationFn: () => { const f = new FormData(); f.append('file', file); f.append('type', docType); return api.post('/dealer/documents', f, { headers: { 'Content-Type': 'multipart/form-data' } }) },
+    onSuccess: () => { toast.success('Document uploaded'); setFile(null); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Upload failed'),
+  })
+  const remove = useMutation({ mutationFn: (id) => api.delete(`/dealer/documents/${id}`), onSuccess: refresh })
+  const submit = useMutation({
+    mutationFn: () => api.post('/dealer/verification/submit'),
+    onSuccess: () => { toast.success('Verification submitted'); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not submit'),
+  })
+
+  if (isLoading) return <LoadingState />
+
+  return (
+    <div>
+      <PageHeader eyebrow="Trust & compliance" title="Dealer verification" description="Complete your business profile and upload documents so our team can verify your dealership."
+        actions={<StatusBadge status={dealer?.verificationStatus} />} />
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader title="Business profile" subtitle="This information is shown to buyers" />
+            <CardBody>
+              <form onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
+                <Input label="Business name" {...register('businessName')} />
+                <Input label="GSTIN" {...register('gstin')} />
+                <Input label="Phone" {...register('phone')} />
+                <Input label="Website" {...register('website')} />
+                <Input label="Address line 1" {...register('line1')} />
+                <Input label="Address line 2" {...register('line2')} />
+                <Input label="City" {...register('city')} />
+                <Input label="State" {...register('state')} />
+                <Input label="PIN code" {...register('pincode')} />
+                <Input label="Years in business" type="number" {...register('yearsInBusiness')} />
+                <Input label="Service areas (comma separated)" {...register('serviceAreas')} />
+                <div className="sm:col-span-2"><Textarea label="Description" rows={3} {...register('description')} /></div>
+                <div className="sm:col-span-2"><Button type="submit" loading={save.isPending}>Save business profile</Button></div>
+              </form>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Verification documents" subtitle="Upload registration, GST, license or showroom proof" />
+            <CardBody>
+              <div className="rounded-2xl border border-dashed border-line bg-canvas/60 p-5 text-center">
+                <Upload className="mx-auto h-6 w-6 text-muted" />
+                <div className="mx-auto mt-3 max-w-xs text-left">
+                  <select className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-xs" value={docType} onChange={(e) => setDocType(e.target.value)}>
+                    {DOCUMENT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  <input type="file" accept="image/*,.pdf" className="mt-3 block w-full text-xs" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                </div>
+                {file && <p className="mt-2 text-xs font-semibold text-accent-dark">{file.name}</p>}
+                <Button className="mt-3" disabled={!file} loading={upload.isPending} onClick={() => upload.mutate()}>Upload document</Button>
+              </div>
+              <div className="mt-4 space-y-2">
+                {(dealer?.documents || []).map((d) => (
+                  <div key={d._id} className="flex items-center gap-3 rounded-xl border border-line p-3">
+                    <FileText className="h-5 w-5 text-muted" />
+                    <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold capitalize text-ink">{d.type.replace(/_/g, ' ')}</p><p className="text-[10px] text-muted">{d.originalName} · {formatDate(d.uploadedAt)}</p></div>
+                    <a href={d.url} target="_blank" rel="noreferrer" className="text-[11px] font-semibold text-accent-dark hover:underline">View</a>
+                    <button onClick={() => remove.mutate(d._id)} className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-danger"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                ))}
+                {!dealer?.documents?.length && <p className="text-xs text-muted">No documents uploaded yet.</p>}
+              </div>
+            </CardBody>
+          </Card>
+        </div>
+
+        <aside className="space-y-5">
+          <Card>
+            <CardBody>
+              <div className="flex items-center gap-2"><BadgeCheck className="h-5 w-5 text-accent-dark" /><p className="text-sm font-bold text-ink">Verification status</p></div>
+              <p className="mt-3 text-xs capitalize text-muted">Current status: <span className="font-bold text-ink">{dealer?.verificationStatus}</span></p>
+              {dealer?.rejectionReason && <div className="mt-3 flex gap-2 rounded-xl bg-danger/5 p-3 text-xs text-danger"><AlertCircle className="h-4 w-4 shrink-0" />{dealer.rejectionReason}</div>}
+              {dealer?.reviewedAt && <p className="mt-3 text-[11px] text-muted">Reviewed {formatDate(dealer.reviewedAt)}</p>}
+              <Button className="mt-5 w-full" variant="accent" loading={submit.isPending} disabled={!dealer?.documents?.length} onClick={() => submit.mutate()}><CheckCircle2 className="h-4 w-4" /> Submit for verification</Button>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted">Submitting locks your profile for review. If approved, you can immediately quote on eligible groups.</p>
+            </CardBody>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  )
+}

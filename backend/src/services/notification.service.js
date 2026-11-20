@@ -1,0 +1,106 @@
+const Notification = require('../models/Notification');
+const EmailLog = require('../models/EmailLog');
+const User = require('../models/User');
+const { sendEmail } = require('../config/email');
+const logger = require('../utils/logger');
+
+/**
+ * Persist a notification and optionally send exactly one transactional email.
+ * A unique dedupe key prevents repeated requests / polling ticks from emailing twice.
+ */
+async function notify(recipientOrOptions, options) {
+  // Accept both notify({ recipient, ... }) and notify(recipientId, { ... }).
+  const isOptionsObject =
+    recipientOrOptions &&
+    typeof recipientOrOptions === 'object' &&
+    !Array.isArray(recipientOrOptions) &&
+    (recipientOrOptions.recipient !== undefined || recipientOrOptions.title !== undefined);
+  const payload = isOptionsObject ? recipientOrOptions : { ...(options || {}), recipient: recipientOrOptions };
+  const {
+    recipient,
+    type = 'system',
+    title,
+    message,
+    data = {},
+    link = '',
+    email = false,
+    emailSubject,
+    dedupeKey,
+  } = payload;
+
+  let notification;
+  try {
+    notification = await Notification.create({
+      recipient,
+      type,
+      title,
+      message,
+      data,
+      link,
+    });
+  } catch (err) {
+    logger.error(`Failed to persist notification to ${recipient}: ${err.message}`);
+    return null;
+  }
+
+  if (email) {
+    // Fire-and-forget with its own error handling: notifications must not fail a business action.
+    setImmediate(async () => {
+      try {
+        const key = dedupeKey || `notification:${notification._id}`;
+        // Claim the key atomically. If it already exists, another caller handled the email.
+        const claim = await EmailLog.findOneAndUpdate(
+          { key },
+          { $setOnInsert: { key, to: '', subject: emailSubject || title, status: 'pending' } },
+          { upsert: true, new: false }
+        ).lean();
+        if (claim) return; // existing claim -> duplicate suppressed
+
+        const user = await User.findById(recipient).select('email name').lean();
+        if (!user) return;
+        const result = await sendEmail({
+          to: user.email,
+          subject: emailSubject || title,
+          html: `<div style="font-family:sans-serif;max-width:560px"><h2>${title}</h2><p>${message}</p>${
+            link ? `<p><a href="${link}">View details</a></p>` : ''
+          }<hr/><small>Wishlist — group-buying automotive marketplace</small></div>`,
+        });
+        await EmailLog.updateOne(
+          { key },
+          {
+            $set: {
+              to: user.email,
+              subject: emailSubject || title,
+              status: result.sent ? 'sent' : result.reason === 'email_disabled' ? 'skipped' : 'failed',
+              reason: result.reason || '',
+            },
+          }
+        );
+      } catch (err) {
+        logger.error(`Email pipeline error: ${err.message}`);
+      }
+    });
+  }
+
+  return notification;
+}
+
+async function notifyMany(recipients, payload) {
+  const unique = [...new Set(recipients.map(String))];
+  if (!unique.length) return [];
+  return Promise.all(unique.map((recipient) => notify({ ...payload, recipient })));
+}
+
+async function markRead(notificationId, userId) {
+  return Notification.findOneAndUpdate(
+    { _id: notificationId, recipient: userId },
+    { $set: { read: true, readAt: new Date() } },
+    { new: true }
+  );
+}
+
+async function markAllRead(userId) {
+  return Notification.updateMany({ recipient: userId, read: false }, { $set: { read: true, readAt: new Date() } });
+}
+
+module.exports = { notify, notifyMany, markRead, markAllRead };
