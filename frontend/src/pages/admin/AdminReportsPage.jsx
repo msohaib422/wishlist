@@ -41,7 +41,7 @@ export default function AdminReportsPage() {
         <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
           <p className="rounded-xl bg-canvas p-3 text-xs leading-relaxed text-muted">{handling?.description}</p>
           <Select label="Status" {...register('status')}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
-          <Textarea label="Resolution note" rows={3} {...register('reason')} />
+          <Textarea label="Resolution note" rows={3} {...register('reason')} placeholder="Enter resolution note" />
         </form>
       </Modal>
     </>

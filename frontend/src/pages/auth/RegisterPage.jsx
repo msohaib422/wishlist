@@ -76,10 +76,10 @@ export default function RegisterPage() {
         {role === 'dealer' && (
           <div className="space-y-4 rounded-xl border border-line bg-canvas/60 p-4">
             <p className="text-xs font-bold text-ink">Business details</p>
-            <Input label="Business name" {...register('businessName')} error={errors.businessName?.message} />
-            <Input label="Phone" {...register('phone')} error={errors.phone?.message} />
-            <Input label="Address line 1" {...register('addressLine1')} error={errors.addressLine1?.message} />
-            <Input label="PIN code" {...register('pincode')} error={errors.pincode?.message} />
+            <Input label="Business name" {...register('businessName')} error={errors.businessName?.message} placeholder="Enter your business name" />
+            <Input label="Phone" {...register('phone')} error={errors.phone?.message} placeholder="Enter your phone number" />
+            <Input label="Address line 1" {...register('addressLine1')} error={errors.addressLine1?.message} placeholder="Enter address line 1" />
+            <Input label="PIN code" {...register('pincode')} error={errors.pincode?.message} placeholder="Enter PIN code" />
             <p className="text-[11px] text-muted">You'll upload verification documents in the dealer portal after signing up.</p>
           </div>
         )}

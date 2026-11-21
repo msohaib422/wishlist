@@ -9,7 +9,7 @@ import { Select } from '../../components/ui/Input'
 
 export default function AdminList({
   eyebrow, title, description, queryKey, endpoint, columns = [], filters = [],
-  searchPlaceholder, actions, rowActions, onRowClick, emptyTitle, extraParams = {},
+  searchPlaceholder, actions, rowActions, rowActionsClassName = '', onRowClick, emptyTitle, extraParams = {},
 }) {
   const [page, setPage] = useState(1)
   const [params, setParams] = useState({})
@@ -23,7 +23,7 @@ export default function AdminList({
   })
 
   let finalColumns = columns
-  if (rowActions) finalColumns = [...columns, { key: 'actions', header: 'Actions', render: (row) => rowActions(row) }]
+  if (rowActions) finalColumns = [...columns, { key: 'actions', header: 'Actions', render: (row) => rowActions(row), className: rowActionsClassName }]
 
   return (
     <div>

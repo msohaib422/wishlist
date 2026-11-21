@@ -68,13 +68,13 @@ function CreateGroupModal({ open, onClose, vehicleId }) {
         <div className="sm:col-span-2"><Input label="Group title" placeholder="e.g. Creta SX(O) group buy — Mumbai" {...register('title')} error={errors.title?.message} /></div>
         <Textarea label="Description (optional)" placeholder="Tell buyers about your group…" {...register('description')} />
         <div>
-          <Input label="Target members" type="number" min="5" max="50" {...register('targetSize')} error={errors.targetSize?.message} />
+          <Input label="Target members" type="number" min="5" max="50" {...register('targetSize')} error={errors.targetSize?.message} placeholder="Enter target members" />
           <p className="mt-1 text-[11px] text-muted">Minimum 5, maximum 50 buyers.</p>
         </div>
         <Input label="Joining deadline" type="datetime-local" {...register('joinDeadline')} error={errors.joinDeadline?.message} />
         <div className="grid grid-cols-2 gap-3 sm:col-span-2">
-          <Input label="City" {...register('city')} error={errors.city?.message} />
-          <Input label="State" {...register('state')} error={errors.state?.message} />
+          <Input label="City" {...register('city')} error={errors.city?.message} placeholder="Enter your city" />
+          <Input label="State" {...register('state')} error={errors.state?.message} placeholder="Enter your state" />
         </div>
       </form>
     </Modal>

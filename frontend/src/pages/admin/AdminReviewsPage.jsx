@@ -40,7 +40,7 @@ export default function AdminReviewsPage() {
         <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
           <p className="rounded-xl bg-canvas p-3 text-xs text-muted">{reviewing?.comment}</p>
           <select className="h-11 rounded-xl border border-line bg-surface px-3 text-sm" {...register('status')}><option value="approved">Approve</option><option value="rejected">Reject</option></select>
-          <Textarea label="Reason (optional)" rows={3} {...register('reason')} />
+          <Textarea label="Reason (optional)" rows={3} {...register('reason')} placeholder="Enter reason (optional)" />
         </form>
       </Modal>
     </>

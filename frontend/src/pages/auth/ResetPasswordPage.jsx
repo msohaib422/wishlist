@@ -28,7 +28,7 @@ export default function ResetPasswordPage() {
     <AuthShell eyebrow="Account recovery" title="Choose a new password" description="Use at least 8 characters, including a letter and a number." footer={<Link to="/login" className="font-semibold text-accent-dark hover:underline">Back to sign in</Link>}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <input type="hidden" {...register('token')} />
-        <Input label="New password" type="password" {...register('password')} error={errors.password?.message || errors.token?.message} />
+        <Input label="New password" type="password" {...register('password')} error={errors.password?.message || errors.token?.message} placeholder="Enter your new password" />
         <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>Reset password</Button>
       </form>
     </AuthShell>

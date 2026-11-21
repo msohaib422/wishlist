@@ -33,7 +33,17 @@ export default function BuyerDashboard() {
         description="Track your groups, offers and purchases from one place."
         actions={<><Button variant="outline" onClick={() => navigate('/marketplace')}><Search className="h-4 w-4" /> Browse cars</Button><Button variant="accent" onClick={() => navigate('/app/groups')}><Plus className="h-4 w-4" /> New group</Button></>} />
 
-      {(user?.verificationStatus || 'unverified') !== 'verified' && (
+      {user?.verificationStatus === 'rejected' && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/30 bg-danger/5 p-5">
+          <AlertCircle className="h-5 w-5 text-danger" />
+          <div className="flex-1">
+            <p className="text-sm font-bold text-ink">Your verification was rejected</p>
+            <p className="text-xs text-muted">{user?.rejectionReason ? `Reason: ${user.rejectionReason}` : 'Please review your profile and contact support if needed.'}</p>
+          </div>
+          <Button size="sm" onClick={() => navigate('/app/profile')}>Update profile</Button>
+        </div>
+      )}
+      {(user?.verificationStatus || 'unverified') !== 'verified' && user?.verificationStatus !== 'rejected' && (
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-warning/30 bg-warning/5 p-5">
           <AlertCircle className="h-5 w-5 text-warning" />
           <div className="flex-1"><p className="text-sm font-bold text-ink">Your account verification is pending</p><p className="text-xs text-muted">Complete your profile and await admin verification before accessing all features.</p></div>

@@ -68,10 +68,10 @@ export default function ProfilePage() {
             <CardHeader title="Personal details" subtitle="Used for group compatibility and communication" />
             <CardBody>
               <form onSubmit={profileForm.handleSubmit((v) => saveProfile.mutate(v))} className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2"><Input label="Full name" {...profileForm.register('name')} error={profileForm.formState.errors.name?.message} /></div>
-                <Input label="Phone" {...profileForm.register('phone')} />
-                <Input label="City" {...profileForm.register('city')} />
-                <Input label="State" {...profileForm.register('state')} />
+                <div className="sm:col-span-2"><Input label="Full name" {...profileForm.register('name')} error={profileForm.formState.errors.name?.message} placeholder="Enter your full name" /></div>
+                <Input label="Phone" {...profileForm.register('phone')} placeholder="Enter your phone number" />
+                <Input label="City" {...profileForm.register('city')} placeholder="Enter your city" />
+                <Input label="State" {...profileForm.register('state')} placeholder="Enter your state" />
                 <div className="sm:col-span-2"><Button type="submit" loading={saveProfile.isPending}>Save changes</Button></div>
               </form>
             </CardBody>
@@ -80,8 +80,8 @@ export default function ProfilePage() {
             <CardHeader title="Security" subtitle="Keep your account safe" />
             <CardBody>
               <form onSubmit={passwordForm.handleSubmit((v) => changePassword.mutate(v))} className="grid gap-4 sm:grid-cols-2">
-                <Input label="Current password" type="password" {...passwordForm.register('currentPassword')} error={passwordForm.formState.errors.currentPassword?.message} />
-                <Input label="New password" type="password" {...passwordForm.register('newPassword')} error={passwordForm.formState.errors.newPassword?.message} />
+                <Input label="Current password" type="password" {...passwordForm.register('currentPassword')} error={passwordForm.formState.errors.currentPassword?.message} placeholder="Enter your current password" />
+                <Input label="New password" type="password" {...passwordForm.register('newPassword')} error={passwordForm.formState.errors.newPassword?.message} placeholder="Enter your new password" />
                 <div className="sm:col-span-2"><Button type="submit" variant="outline" loading={changePassword.isPending}><LockKeyhole className="h-4 w-4" /> Change password</Button></div>
               </form>
             </CardBody>

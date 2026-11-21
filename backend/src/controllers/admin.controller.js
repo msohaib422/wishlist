@@ -67,6 +67,15 @@ const updateUser = asyncHandler(async (req, res) => {
   if (req.body.verificationStatus !== undefined) {
     const prev = user.verificationStatus;
     user.verificationStatus = req.body.verificationStatus;
+    user.reviewedBy = req.user._id;
+    user.reviewedAt = new Date();
+    if (req.body.verificationStatus === 'rejected') {
+      const r = typeof req.body.rejectionReason === 'string' ? req.body.rejectionReason.trim() : '';
+      if (!r) throw ApiError.badRequest('Rejection reason is required');
+      user.rejectionReason = r;
+    } else {
+      user.rejectionReason = '';
+    }
     if (user.role === 'dealer') {
       const dealer = await Dealer.findOne({ user: user._id });
       if (dealer) {
@@ -79,13 +88,14 @@ const updateUser = asyncHandler(async (req, res) => {
     if (prev !== user.verificationStatus) {
       await user.save();
       const verified = user.verificationStatus === 'verified';
+      const rejected = user.verificationStatus === 'rejected';
       const isBuyer = user.role === 'buyer';
       await notify(user._id, {
-        type: verified ? (isBuyer ? 'buyer_verified' : 'dealer_verified') : (isBuyer ? 'buyer_rejected' : 'dealer_rejected'),
-        title: verified ? 'Account verified' : 'Verification updated',
+        type: verified ? (isBuyer ? 'buyer_verified' : 'dealer_verified') : (rejected ? (isBuyer ? 'buyer_rejected' : 'dealer_rejected') : 'system'),
+        title: verified ? 'Account verified' : (rejected ? 'Verification rejected' : 'Verification updated'),
         message: verified
           ? (isBuyer ? 'Your buyer account has been verified by an administrator.' : 'Your dealership has been verified.')
-          : `Your verification status is now ${user.verificationStatus}.`,
+          : (rejected ? `Your verification was rejected. Reason: ${user.rejectionReason}` : `Your verification status is now ${user.verificationStatus}.`),
         data: { user: String(user._id) },
         link: isBuyer ? '/app' : '/dealer/verification',
         email: true,
@@ -156,19 +166,26 @@ const userDecision = asyncHandler(async (req, res) => {
   const allowed = ['unverified', 'pending', 'verified', 'rejected', 'suspended'];
   if (!allowed.includes(decision)) throw ApiError.badRequest('Invalid verification decision');
 
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+  if (decision === 'rejected' && !reason) throw ApiError.badRequest('Rejection reason is required');
+
   const prev = user.verificationStatus;
   user.verificationStatus = decision;
+  user.reviewedBy = req.user._id;
+  user.reviewedAt = new Date();
+  user.rejectionReason = decision === 'rejected' ? reason : '';
   await user.save();
 
   if (prev !== decision) {
     const verified = decision === 'verified';
+    const rejected = decision === 'rejected';
     await notify(user._id, {
-      type: verified ? 'buyer_verified' : 'buyer_rejected',
-      title: verified ? 'Account verified' : 'Verification updated',
+      type: verified ? 'buyer_verified' : (rejected ? 'buyer_rejected' : 'system'),
+      title: verified ? 'Account verified' : (rejected ? 'Verification rejected' : 'Verification updated'),
       message: verified
         ? 'Your buyer account has been verified by an administrator.'
-        : `Your buyer verification status is now ${decision}. ${req.body.reason || ''}`.trim(),
-      data: { user: String(user._id) },
+        : (rejected ? `Your buyer verification was rejected. Reason: ${reason}` : `Your buyer verification status is now ${decision}.`),
+      data: { user: String(user._id), reason },
       link: '/app',
       email: true,
       dedupeKey: `buyer-verification:${user._id}:${Date.now()}`,
@@ -176,6 +193,16 @@ const userDecision = asyncHandler(async (req, res) => {
   }
   await audit({ actor: req.user._id, action: `user.${decision}`, targetType: 'User', targetId: String(user._id), metadata: { reason: req.body.reason }, ip: req.ip });
   return ok(res, { user }, 'Buyer verification updated');
+});
+
+const deleteUser = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) throw ApiError.notFound('User not found');
+  if (String(user._id) === String(req.user._id)) throw ApiError.badRequest('You cannot delete your own account');
+  if (user.role !== 'buyer') throw ApiError.badRequest('Only buyer accounts can be deleted from this page');
+  await User.deleteOne({ _id: user._id });
+  await audit({ actor: req.user._id, action: 'user.delete', targetType: 'User', targetId: String(user._id), metadata: { email: user.email }, ip: req.ip });
+  return ok(res, null, 'Buyer deleted');
 });
 
 const listGroups = asyncHandler(async (req, res) => {
@@ -275,6 +302,7 @@ module.exports = {
   overview,
   listUsers,
   updateUser,
+  deleteUser,
   userDecision,
   listDealers,
   dealerDecision,

@@ -250,6 +250,7 @@ const adminUserUpdateSchema = z.object({
   city: z.string().trim().max(80).optional(),
   state: z.string().trim().max(80).optional(),
   verificationStatus: z.enum(['unverified', 'pending', 'verified', 'rejected', 'suspended']).optional(),
+  rejectionReason: z.string().trim().max(500).optional(),
 });
 const userQuerySchema = z.object({
   ...pagination,

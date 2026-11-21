@@ -38,7 +38,7 @@ export default function AdminGroupsPage() {
           <button onClick={() => { setCancelling(r); reset({ reason: '' }) }} className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-danger"><Ban className="h-4 w-4" /></button>
         ) : null} />
       <ConfirmDialog open={Boolean(cancelling)} onOpenChange={(v) => !v && setCancelling(null)} title="Force-cancel this group?" description="All members will be notified. This cannot be undone." confirmLabel="Cancel group" destructive loading={cancel.isPending} onConfirm={handleSubmit((v) => cancel.mutate(v))}>
-        <Textarea label="Reason" rows={3} {...register('reason')} />
+        <Textarea label="Reason" rows={3} {...register('reason')} placeholder="Enter reason" />
       </ConfirmDialog>
     </>
   )

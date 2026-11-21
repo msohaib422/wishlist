@@ -9,6 +9,7 @@ router.use(protect, authorize('admin'));
 router.get('/overview', ctrl.overview);
 router.get('/users', ctrl.listUsers);
 router.patch('/users/:id', validate(idParam, 'params'), validate(adminUserUpdateSchema), ctrl.updateUser);
+router.delete('/users/:id', validate(idParam, 'params'), ctrl.deleteUser);
 router.patch('/users/:id/decision', validate(idParam, 'params'), ctrl.userDecision);
 router.patch('/users/:id/verification', validate(idParam, 'params'), ctrl.userDecision);
 router.patch('/users/:id/verify', validate(idParam, 'params'), ctrl.userDecision);

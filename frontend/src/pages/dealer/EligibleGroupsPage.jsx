@@ -43,16 +43,16 @@ function SubmitOfferModal({ group, onClose }) {
     <Modal open={Boolean(group)} onOpenChange={(v) => !v && onClose()} title="Submit a quotation" description={group?.title} size="lg"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button form="offer-form" type="submit" loading={isSubmitting || submit.isPending}>Submit quotation</Button></>}>
       <form id="offer-form" onSubmit={handleSubmit((v) => submit.mutate({ ...v, onRoadPrice: v.onRoadPrice || undefined }))} className="grid gap-4 sm:grid-cols-2">
-        <Input label="Price per unit (₹)" type="number" {...register('pricePerUnit')} error={errors.pricePerUnit?.message} />
-        <Input label="Final group price (₹)" type="number" {...register('finalPrice')} error={errors.finalPrice?.message} />
-        <Input label="Discount (₹)" type="number" {...register('discount')} />
-        <Input label="On-road price (₹, optional)" type="number" {...register('onRoadPrice')} />
-        <Input label="Delivery (days)" type="number" {...register('deliveryDays')} error={errors.deliveryDays?.message} />
-        <Input label="Validity (days)" type="number" {...register('validityDays')} error={errors.validityDays?.message} />
+        <Input label="Price per unit (₹)" type="number" {...register('pricePerUnit')} error={errors.pricePerUnit?.message} placeholder="Enter price per unit" />
+        <Input label="Final group price (₹)" type="number" {...register('finalPrice')} error={errors.finalPrice?.message} placeholder="Enter final group price" />
+        <Input label="Discount (₹)" type="number" {...register('discount')} placeholder="Enter discount amount" />
+        <Input label="On-road price (₹, optional)" type="number" {...register('onRoadPrice')} placeholder="Enter on-road price" />
+        <Input label="Delivery (days)" type="number" {...register('deliveryDays')} error={errors.deliveryDays?.message} placeholder="Enter delivery days" />
+        <Input label="Validity (days)" type="number" {...register('validityDays')} error={errors.validityDays?.message} placeholder="Enter validity days" />
         <Input label="Warranty" placeholder="e.g. 3 years" {...register('warranty')} />
-        <Input label="Free services" {...register('freeServices')} />
-        <div className="sm:col-span-2"><Textarea label="Message to the group" rows={2} {...register('message')} /></div>
-        <div className="sm:col-span-2"><Textarea label="Terms & conditions" rows={2} {...register('termsAndConditions')} /></div>
+        <Input label="Free services" {...register('freeServices')} placeholder="Enter free services" />
+        <div className="sm:col-span-2"><Textarea label="Message to the group" rows={2} {...register('message')} placeholder="Enter a message to the group" /></div>
+        <div className="sm:col-span-2"><Textarea label="Terms & conditions" rows={2} {...register('termsAndConditions')} placeholder="Enter terms and conditions" /></div>
         <p className="text-[11px] text-muted sm:col-span-2">Every submission creates an immutable revision. You can revise until the quotation window closes.</p>
       </form>
     </Modal>
