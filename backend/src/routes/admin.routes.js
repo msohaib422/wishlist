@@ -2,7 +2,7 @@ const router = require('express').Router();
 const ctrl = require('../controllers/admin.controller');
 const { protect, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { idParam, adminUserUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema } = require('../utils/validators');
+const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema } = require('../utils/validators');
 
 router.use(protect, authorize('admin'));
 
@@ -14,6 +14,7 @@ router.patch('/users/:id/decision', validate(idParam, 'params'), ctrl.userDecisi
 router.patch('/users/:id/verification', validate(idParam, 'params'), ctrl.userDecision);
 router.patch('/users/:id/verify', validate(idParam, 'params'), ctrl.userDecision);
 router.get('/dealers', ctrl.listDealers);
+router.patch('/dealers/:id', validate(idParam, 'params'), validate(adminDealerUpdateSchema), ctrl.updateDealer);
 router.patch('/dealers/:id/decision', validate(idParam, 'params'), validate(verificationDecisionSchema), ctrl.dealerDecision);
 router.get('/groups', ctrl.listGroups);
 router.post('/groups/:id/cancel', validate(idParam, 'params'), validate(adminCancelSchema), ctrl.forceCancelGroup);

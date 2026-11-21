@@ -51,7 +51,6 @@ export default function AdminUsersPage() {
 
   const columns = [
     { key: 'name', header: 'User', className: 'text-center', render: (r) => <div className="text-center"><p className="text-xs font-bold text-ink">{r.name}</p><p className="text-[11px] text-muted break-all">{r.email}</p></div> },
-    { key: 'role', header: 'Role', className: 'text-center', render: (r) => <Badge tone={r.role === 'admin' ? 'accent' : 'ink'}>{r.role}</Badge> },
     { key: 'city', header: 'Location', className: 'text-center', render: (r) => `${r.city || '—'}${r.state ? `, ${r.state}` : ''}` },
     { key: 'status', header: 'Status', className: 'text-center', render: (r) => <StatusBadge status={r.verificationStatus || 'unverified'} /> },
     { key: 'joined', header: 'Joined', className: 'text-center', render: (r) => formatDate(r.createdAt) },
