@@ -115,8 +115,8 @@ export default function ReviewsPage() {
           <Select label="Rating" {...reviewForm.register('rating')}>
             {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} star{n > 1 ? 's' : ''}</option>)}
           </Select>
-          <Input label="Title (optional)" {...reviewForm.register('title')} />
-          <div className="sm:col-span-2"><Textarea label="Your review" rows={4} {...reviewForm.register('comment')} error={reviewForm.formState.errors.comment?.message} /></div>
+          <Input label="Title (optional)" {...reviewForm.register('title')} placeholder="Enter title" />
+          <div className="sm:col-span-2"><Textarea label="Your review" rows={4} {...reviewForm.register('comment')} error={reviewForm.formState.errors.comment?.message} placeholder="Write your review" /></div>
         </form>
       </Modal>
 
@@ -130,7 +130,7 @@ export default function ReviewsPage() {
           <Select label="Reason" {...reportForm.register('reason')} className="sm:col-span-2">
             {['fraud', 'misleading_information', 'harassment', 'quality_issue', 'payment_issue', 'other'].map((r) => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
           </Select>
-          <div className="sm:col-span-2"><Textarea label="Details" rows={4} {...reportForm.register('description')} error={reportForm.formState.errors.description?.message} /></div>
+          <div className="sm:col-span-2"><Textarea label="Details" rows={4} {...reportForm.register('description')} error={reportForm.formState.errors.description?.message} placeholder="Enter details" /></div>
         </form>
       </Modal>
     </div>

@@ -43,12 +43,12 @@ function ReviseModal({ offer, onClose }) {
     <Modal open={Boolean(offer)} onOpenChange={(v) => !v && onClose()} title="Revise quotation" description={`Version ${(offer?.revisionCount || 0) + 2} will be saved to history.`} size="lg"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button form="revise-form" type="submit" loading={isSubmitting || revise.isPending}>Save revision</Button></>}>
       <form id="revise-form" onSubmit={handleSubmit((v) => revise.mutate(v))} className="grid gap-4 sm:grid-cols-2">
-        <Input label="Price per unit" type="number" {...register('pricePerUnit')} error={errors.pricePerUnit?.message} />
-        <Input label="Final group price" type="number" {...register('finalPrice')} error={errors.finalPrice?.message} />
-        <Input label="Discount" type="number" {...register('discount')} />
-        <Input label="Delivery (days)" type="number" {...register('deliveryDays')} />
-        <Input label="Validity (days)" type="number" {...register('validityDays')} />
-        <div className="sm:col-span-2"><Textarea label="Reason for change" rows={2} {...register('changeReason')} /></div>
+        <Input label="Price per unit" type="number" {...register('pricePerUnit')} error={errors.pricePerUnit?.message} placeholder="Enter price per unit" />
+        <Input label="Final group price" type="number" {...register('finalPrice')} error={errors.finalPrice?.message} placeholder="Enter final group price" />
+        <Input label="Discount" type="number" {...register('discount')} placeholder="Enter discount" />
+        <Input label="Delivery (days)" type="number" {...register('deliveryDays')} placeholder="Enter delivery days" />
+        <Input label="Validity (days)" type="number" {...register('validityDays')} placeholder="Enter validity days" />
+        <div className="sm:col-span-2"><Textarea label="Reason for change" rows={2} {...register('changeReason')} placeholder="Enter reason for change" /></div>
       </form>
     </Modal>
   )

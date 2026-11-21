@@ -43,7 +43,7 @@ export default function AdminSettingsPage() {
           <form onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-5 sm:grid-cols-2">
             {FIELDS.map((f) => (
               <div key={f.key}>
-                <Input label={f.label} type="number" min={f.min} max={f.max} step={f.step || 1} {...register(f.key)} />
+                <Input label={f.label} type="number" min={f.min} max={f.max} step={f.step || 1} {...register(f.key)} placeholder="Enter value" />
                 <p className="mt-1 text-[11px] text-muted">{f.hint}</p>
               </div>
             ))}

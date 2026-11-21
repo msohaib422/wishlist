@@ -45,7 +45,7 @@ export default function AdminDealersPage() {
             {!reviewing?.documents?.length && <p className="text-xs text-muted">No documents uploaded.</p>}
           </div>
           <Select label="Decision" {...register('decision')}><option value="verified">Verify</option><option value="rejected">Reject</option><option value="suspended">Suspend</option><option value="pending">Pending</option><option value="unverified">Reset to unverified</option></Select>
-          <Textarea label="Reason (shown to dealer)" rows={3} {...register('reason')} />
+          <Textarea label="Reason (shown to dealer)" rows={3} {...register('reason')} placeholder="Enter reason" />
         </form>
       </Modal>
     </>

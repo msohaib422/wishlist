@@ -62,18 +62,18 @@ export default function VerificationPage() {
             <CardHeader title="Business profile" subtitle="This information is shown to buyers" />
             <CardBody>
               <form onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
-                <Input label="Business name" {...register('businessName')} />
-                <Input label="GSTIN" {...register('gstin')} />
-                <Input label="Phone" {...register('phone')} />
-                <Input label="Website" {...register('website')} />
-                <Input label="Address line 1" {...register('line1')} />
-                <Input label="Address line 2" {...register('line2')} />
-                <Input label="City" {...register('city')} />
-                <Input label="State" {...register('state')} />
-                <Input label="PIN code" {...register('pincode')} />
-                <Input label="Years in business" type="number" {...register('yearsInBusiness')} />
-                <Input label="Service areas (comma separated)" {...register('serviceAreas')} />
-                <div className="sm:col-span-2"><Textarea label="Description" rows={3} {...register('description')} /></div>
+                <Input label="Business name" {...register('businessName')} placeholder="Enter your business name" />
+                <Input label="GSTIN" {...register('gstin')} placeholder="Enter GSTIN" />
+                <Input label="Phone" {...register('phone')} placeholder="Enter your phone number" />
+                <Input label="Website" {...register('website')} placeholder="Enter website URL" />
+                <Input label="Address line 1" {...register('line1')} placeholder="Enter address line 1" />
+                <Input label="Address line 2" {...register('line2')} placeholder="Enter address line 2" />
+                <Input label="City" {...register('city')} placeholder="Enter your city" />
+                <Input label="State" {...register('state')} placeholder="Enter your state" />
+                <Input label="PIN code" {...register('pincode')} placeholder="Enter PIN code" />
+                <Input label="Years in business" type="number" {...register('yearsInBusiness')} placeholder="Enter years in business" />
+                <Input label="Service areas (comma separated)" {...register('serviceAreas')} placeholder="Enter service areas" />
+                <div className="sm:col-span-2"><Textarea label="Description" rows={3} {...register('description')} placeholder="Enter a description" /></div>
                 <div className="sm:col-span-2"><Button type="submit" loading={save.isPending}>Save business profile</Button></div>
               </form>
             </CardBody>

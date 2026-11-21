@@ -19,17 +19,37 @@ const listUsers = asyncHandler(async (req, res) => {
   const q = req.query || {};
   const filter = {};
   if (q.role) filter.role = q.role;
+  else filter.role = 'buyer';
   if (q.isActive !== undefined) filter.isActive = q.isActive === true || q.isActive === 'true';
+  const conditions = [];
   if (q.search) {
     const regex = new RegExp(String(q.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ name: regex }, { email: regex }];
+    conditions.push({ $or: [{ name: regex }, { email: regex }] });
   }
+  if (q.status) {
+    if (q.status === 'unverified') {
+      conditions.push({ $or: [{ verificationStatus: 'unverified' }, { verificationStatus: { $exists: false } }, { verificationStatus: null }] });
+    } else {
+      conditions.push({ verificationStatus: q.status });
+    }
+  }
+  if (conditions.length) filter.$and = conditions;
   const page = q.page || 1;
   const limit = q.limit || 12;
   const [items, total] = await Promise.all([
     User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     User.countDocuments(filter),
   ]);
+  const dealerUserIds = items.filter((u) => u.role === 'dealer').map((u) => u._id);
+  if (dealerUserIds.length) {
+    const dealers = await Dealer.find({ user: { $in: dealerUserIds } }).select('user verificationStatus').lean();
+    const byUser = new Map(dealers.map((d) => [String(d.user), d.verificationStatus]));
+    for (const u of items) {
+      if (u.role === 'dealer' && byUser.has(String(u._id))) {
+        u.verificationStatus = byUser.get(String(u._id));
+      }
+    }
+  }
   return paginated(res, { items, page, limit, total });
 });
 
@@ -37,9 +57,54 @@ const updateUser = asyncHandler(async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw ApiError.notFound('User not found');
   if (user.role === 'admin' && req.body.isActive === false) throw ApiError.badRequest('Cannot deactivate another admin');
-  if (req.body.role !== undefined) user.role = req.body.role;
+  if (user.role === 'buyer' && req.body.role !== undefined) throw ApiError.badRequest('Cannot change a buyer role');
+  if (req.body.role !== undefined && user.role !== 'buyer') user.role = req.body.role;
   if (req.body.isActive !== undefined) user.isActive = req.body.isActive;
   if (req.body.name !== undefined) user.name = req.body.name;
+  if (req.body.phone !== undefined) user.phone = req.body.phone;
+  if (req.body.city !== undefined) user.city = req.body.city;
+  if (req.body.state !== undefined) user.state = req.body.state;
+  if (req.body.verificationStatus !== undefined) {
+    const prev = user.verificationStatus;
+    user.verificationStatus = req.body.verificationStatus;
+    user.reviewedBy = req.user._id;
+    user.reviewedAt = new Date();
+    if (req.body.verificationStatus === 'rejected') {
+      const r = typeof req.body.rejectionReason === 'string' ? req.body.rejectionReason.trim() : '';
+      if (!r) throw ApiError.badRequest('Rejection reason is required');
+      user.rejectionReason = r;
+    } else {
+      user.rejectionReason = '';
+    }
+    if (user.role === 'dealer') {
+      const dealer = await Dealer.findOne({ user: user._id });
+      if (dealer) {
+        dealer.verificationStatus = req.body.verificationStatus;
+        dealer.reviewedBy = req.user._id;
+        dealer.reviewedAt = new Date();
+        await dealer.save();
+      }
+    }
+    if (prev !== user.verificationStatus) {
+      await user.save();
+      const verified = user.verificationStatus === 'verified';
+      const rejected = user.verificationStatus === 'rejected';
+      const isBuyer = user.role === 'buyer';
+      await notify(user._id, {
+        type: verified ? (isBuyer ? 'buyer_verified' : 'dealer_verified') : (rejected ? (isBuyer ? 'buyer_rejected' : 'dealer_rejected') : 'system'),
+        title: verified ? 'Account verified' : (rejected ? 'Verification rejected' : 'Verification updated'),
+        message: verified
+          ? (isBuyer ? 'Your buyer account has been verified by an administrator.' : 'Your dealership has been verified.')
+          : (rejected ? `Your verification was rejected. Reason: ${user.rejectionReason}` : `Your verification status is now ${user.verificationStatus}.`),
+        data: { user: String(user._id) },
+        link: isBuyer ? '/app' : '/dealer/verification',
+        email: true,
+        dedupeKey: `verification:${user._id}:${Date.now()}`,
+      });
+      await audit({ actor: req.user._id, action: `user.${user.verificationStatus}`, targetType: 'User', targetId: String(user._id), metadata: { verificationStatus: user.verificationStatus }, ip: req.ip });
+      return ok(res, { user }, 'User updated');
+    }
+  }
   await user.save();
   await audit({ actor: req.user._id, action: 'user.update', targetType: 'User', targetId: String(user._id), metadata: req.body, ip: req.ip });
   return ok(res, { user }, 'User updated');
@@ -86,6 +151,58 @@ const dealerDecision = asyncHandler(async (req, res) => {
   });
   await audit({ actor: req.user._id, action: `dealer.${decision}`, targetType: 'Dealer', targetId: String(dealer._id), metadata: { reason }, ip: req.ip });
   return ok(res, { dealer }, 'Dealer verification updated');
+});
+
+const userDecision = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) throw ApiError.notFound('User not found');
+  if (user.role !== 'buyer') throw ApiError.badRequest('Verification applies to buyer accounts only');
+
+  let decision = req.body.decision || req.body.verificationStatus;
+  if (req.body.verified === true) decision = 'verified';
+  if (req.body.verified === false) decision = 'unverified';
+  if (!decision) throw ApiError.badRequest('Decision is required');
+
+  const allowed = ['unverified', 'pending', 'verified', 'rejected', 'suspended'];
+  if (!allowed.includes(decision)) throw ApiError.badRequest('Invalid verification decision');
+
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+  if (decision === 'rejected' && !reason) throw ApiError.badRequest('Rejection reason is required');
+
+  const prev = user.verificationStatus;
+  user.verificationStatus = decision;
+  user.reviewedBy = req.user._id;
+  user.reviewedAt = new Date();
+  user.rejectionReason = decision === 'rejected' ? reason : '';
+  await user.save();
+
+  if (prev !== decision) {
+    const verified = decision === 'verified';
+    const rejected = decision === 'rejected';
+    await notify(user._id, {
+      type: verified ? 'buyer_verified' : (rejected ? 'buyer_rejected' : 'system'),
+      title: verified ? 'Account verified' : (rejected ? 'Verification rejected' : 'Verification updated'),
+      message: verified
+        ? 'Your buyer account has been verified by an administrator.'
+        : (rejected ? `Your buyer verification was rejected. Reason: ${reason}` : `Your buyer verification status is now ${decision}.`),
+      data: { user: String(user._id), reason },
+      link: '/app',
+      email: true,
+      dedupeKey: `buyer-verification:${user._id}:${Date.now()}`,
+    });
+  }
+  await audit({ actor: req.user._id, action: `user.${decision}`, targetType: 'User', targetId: String(user._id), metadata: { reason: req.body.reason }, ip: req.ip });
+  return ok(res, { user }, 'Buyer verification updated');
+});
+
+const deleteUser = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) throw ApiError.notFound('User not found');
+  if (String(user._id) === String(req.user._id)) throw ApiError.badRequest('You cannot delete your own account');
+  if (user.role !== 'buyer') throw ApiError.badRequest('Only buyer accounts can be deleted from this page');
+  await User.deleteOne({ _id: user._id });
+  await audit({ actor: req.user._id, action: 'user.delete', targetType: 'User', targetId: String(user._id), metadata: { email: user.email }, ip: req.ip });
+  return ok(res, null, 'Buyer deleted');
 });
 
 const listGroups = asyncHandler(async (req, res) => {
@@ -185,6 +302,8 @@ module.exports = {
   overview,
   listUsers,
   updateUser,
+  deleteUser,
+  userDecision,
   listDealers,
   dealerDecision,
   listGroups,

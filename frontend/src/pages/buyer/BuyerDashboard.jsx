@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { UsersRound, Heart, ShoppingCart, Bell, ArrowRight, Plus, Search } from 'lucide-react'
+import { UsersRound, Heart, ShoppingCart, Bell, ArrowRight, Plus, Search, AlertCircle } from 'lucide-react'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
 import { PageHeader, SectionTitle } from '../../components/ui/Misc'
@@ -14,9 +15,12 @@ import Button from '../../components/ui/Button'
 export default function BuyerDashboard() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
+  const updateUser = useAuthStore((s) => s.updateUser)
   const { data: groups, isLoading: gLoading } = useQuery({ queryKey: ['groups', 'mine'], queryFn: () => api.get('/groups/mine') })
   const { data: purchases } = useQuery({ queryKey: ['purchases', 'mine'], queryFn: () => api.get('/purchases/mine') })
   const { data: wishlist } = useQuery({ queryKey: ['wishlist'], queryFn: () => api.get('/wishlist') })
+  const { data: me } = useQuery({ queryKey: ['auth', 'me'], queryFn: () => api.get('/auth/me'), staleTime: 30000 })
+  useEffect(() => { if (me?.data?.user) updateUser(me.data.user) }, [me, updateUser])
   const { data: notes } = useQuery({ queryKey: ['notifications', 'recent'], queryFn: () => api.get('/notifications?limit=4') })
 
   const myGroups = groups?.data?.items || []
@@ -28,6 +32,24 @@ export default function BuyerDashboard() {
       <PageHeader eyebrow="Buyer portal" title={`Good to see you, ${user?.name?.split(' ')[0]}`}
         description="Track your groups, offers and purchases from one place."
         actions={<><Button variant="outline" onClick={() => navigate('/marketplace')}><Search className="h-4 w-4" /> Browse cars</Button><Button variant="accent" onClick={() => navigate('/app/groups')}><Plus className="h-4 w-4" /> New group</Button></>} />
+
+      {user?.verificationStatus === 'rejected' && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/30 bg-danger/5 p-5">
+          <AlertCircle className="h-5 w-5 text-danger" />
+          <div className="flex-1">
+            <p className="text-sm font-bold text-ink">Your verification was rejected</p>
+            <p className="text-xs text-muted">{user?.rejectionReason ? `Reason: ${user.rejectionReason}` : 'Please review your profile and contact support if needed.'}</p>
+          </div>
+          <Button size="sm" onClick={() => navigate('/app/profile')}>Update profile</Button>
+        </div>
+      )}
+      {(user?.verificationStatus || 'unverified') !== 'verified' && user?.verificationStatus !== 'rejected' && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-warning/30 bg-warning/5 p-5">
+          <AlertCircle className="h-5 w-5 text-warning" />
+          <div className="flex-1"><p className="text-sm font-bold text-ink">Your account verification is pending</p><p className="text-xs text-muted">Complete your profile and await admin verification before accessing all features.</p></div>
+          <Button size="sm" onClick={() => navigate('/app/profile')}>Complete profile</Button>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Active groups" value={active.length} icon={UsersRound} tone="info" sub="Forming to deal selected" />

@@ -46,7 +46,7 @@ export default function AdminPurchasesPage() {
             {!verifying?.evidence?.length && <p className="text-xs text-muted">No evidence uploaded.</p>}
           </div>
           <Select label="Decision" {...register('status')}><option value="verified">Verify sale</option><option value="under_verification">Mark under verification</option></Select>
-          <Textarea label="Note" rows={3} {...register('note')} />
+          <Textarea label="Note" rows={3} {...register('note')} placeholder="Enter a note" />
         </form>
       </Modal>
     </>

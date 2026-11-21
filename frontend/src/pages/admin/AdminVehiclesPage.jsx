@@ -57,18 +57,18 @@ export default function AdminVehiclesPage() {
             <option value="">Select…</option>
             {(manufacturers?.data?.items || []).map((m) => <option key={m._id} value={m._id}>{m.name}</option>)}
           </Select>
-          <Input label="Model" {...register('model')} />
-          <Input label="Variant" {...register('variant')} />
-          <Input label="Year" type="number" {...register('year')} />
+          <Input label="Model" {...register('model')} placeholder="Enter model name" />
+          <Input label="Variant" {...register('variant')} placeholder="Enter variant" />
+          <Input label="Year" type="number" {...register('year')} placeholder="Enter year" />
           <Select label="Body type" {...register('bodyType')}>{BODY_TYPES.map((b) => <option key={b}>{b}</option>)}</Select>
           <Select label="Fuel type" {...register('fuelType')}>{FUEL_TYPES.map((b) => <option key={b}>{b}</option>)}</Select>
           <Select label="Transmission" {...register('transmission')}>{TRANSMISSIONS.map((b) => <option key={b}>{b}</option>)}</Select>
-          <Input label="Ex-showroom price (₹)" type="number" {...register('exShowroomPrice')} />
-          <Input label="Seats" type="number" {...register('seats')} />
-          <Input label="Engine" {...register('engine')} />
-          <Input label="Mileage" {...register('mileage')} />
-          <Input label="Power" {...register('power')} />
-          <Input label="Image URL" {...register('image')} className="sm:col-span-2" />
+          <Input label="Ex-showroom price (₹)" type="number" {...register('exShowroomPrice')} placeholder="Enter ex-showroom price" />
+          <Input label="Seats" type="number" {...register('seats')} placeholder="Enter number of seats" />
+          <Input label="Engine" {...register('engine')} placeholder="Enter engine details" />
+          <Input label="Mileage" {...register('mileage')} placeholder="Enter mileage" />
+          <Input label="Power" {...register('power')} placeholder="Enter power" />
+          <Input label="Image URL" {...register('image')} className="sm:col-span-2" placeholder="Enter image URL" />
           <div className="flex items-end gap-4 sm:col-span-3">
             <label className="flex items-center gap-2 text-xs text-ink"><input type="checkbox" {...register('isFeatured')} /> Featured</label>
             <label className="flex items-center gap-2 text-xs text-ink"><input type="checkbox" {...register('isPopular')} /> Popular</label>

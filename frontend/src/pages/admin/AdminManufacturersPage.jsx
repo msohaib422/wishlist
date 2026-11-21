@@ -40,9 +40,9 @@ export default function AdminManufacturersPage() {
       <Modal open={Boolean(editing)} onOpenChange={(v) => !v && setEditing(null)} title={editing?._id ? 'Edit manufacturer' : 'Add manufacturer'} size="sm"
         footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button loading={save.isPending} onClick={handleSubmit((v) => save.mutate({ ...v, isFeatured: Boolean(v.isFeatured) }))}>Save</Button></>}>
         <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
-          <Input label="Name" {...register('name')} />
-          <Input label="Country" {...register('country')} />
-          <Input label="Logo URL (optional)" {...register('logo')} />
+          <Input label="Name" {...register('name')} placeholder="Enter name" />
+          <Input label="Country" {...register('country')} placeholder="Enter country" />
+          <Input label="Logo URL (optional)" {...register('logo')} placeholder="Enter logo URL" />
           <label className="flex items-center gap-2 text-xs text-ink"><input type="checkbox" {...register('isFeatured')} /> Feature on homepage</label>
         </form>
       </Modal>

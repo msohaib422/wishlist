@@ -3,21 +3,35 @@ import { X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import Button from './Button'
 
-export function Modal({ open, onOpenChange, title, description, children, footer, size = 'md' }) {
+export function Modal({ open, onOpenChange, title, description, children, footer, size = 'md', dismissible = true, onClose }) {
   const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }
+  const handleClose = () => {
+    if (onClose) onClose()
+    else onOpenChange?.(false)
+  }
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={dismissible ? onOpenChange : () => {}}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm data-[state=open]:animate-fade-up" />
-        <Dialog.Content className={cn('fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-surface shadow-2xl focus:outline-none', widths[size])}>
+        <Dialog.Content
+          className={cn('fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-surface shadow-2xl focus:outline-none', widths[size])}
+          onPointerDownOutside={(e) => { if (!dismissible) e.preventDefault() }}
+          onEscapeKeyDown={(e) => { if (!dismissible) e.preventDefault() }}
+        >
           <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
             <div>
               <Dialog.Title className="text-base font-bold text-ink">{title}</Dialog.Title>
               {description && <Dialog.Description className="mt-1 text-xs text-muted">{description}</Dialog.Description>}
             </div>
-            <Dialog.Close className="rounded-lg p-1.5 text-muted transition hover:bg-canvas hover:text-ink" aria-label="Close">
-              <X className="h-5 w-5" />
-            </Dialog.Close>
+            {onClose ? (
+              <button onClick={handleClose} className="rounded-lg p-1.5 text-muted transition hover:bg-canvas hover:text-ink" aria-label="Close">
+                <X className="h-5 w-5" />
+              </button>
+            ) : (
+              <Dialog.Close className="rounded-lg p-1.5 text-muted transition hover:bg-canvas hover:text-ink" aria-label="Close">
+                <X className="h-5 w-5" />
+              </Dialog.Close>
+            )}
           </div>
           <div className="px-6 py-5">{children}</div>
           {footer && <div className="flex justify-end gap-2 border-t border-line bg-canvas/60 px-6 py-4">{footer}</div>}
