@@ -113,14 +113,38 @@ const updateUser = asyncHandler(async (req, res) => {
 const listDealers = asyncHandler(async (req, res) => {
   const q = req.query || {};
   const filter = {};
-  if (q.status) filter.verificationStatus = q.status;
+  if (q.status) {
+    if (q.status === 'unverified') {
+      filter.$or = [{ verificationStatus: 'unverified' }, { verificationStatus: { $exists: false } }, { verificationStatus: null }];
+    } else {
+      filter.verificationStatus = q.status;
+    }
+  }
+  const conditions = [];
+  if (q.search) {
+    const regex = new RegExp(String(q.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    conditions.push({ businessName: regex });
+    const users = await User.find({ role: 'dealer', $or: [{ name: regex }, { email: regex }] }).select('_id').lean();
+    const ids = users.map((u) => u._id);
+    if (ids.length) conditions.push({ user: { $in: ids } });
+  }
+  if (conditions.length) filter.$and = (filter.$and || []).concat([{ $or: conditions }]);
   const page = q.page || 1;
   const limit = q.limit || 12;
   const [items, total] = await Promise.all([
-    Dealer.find(filter).populate('user', 'name email phone').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Dealer.find(filter).populate('user', 'name email phone createdAt isActive').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     Dealer.countDocuments(filter),
   ]);
   return paginated(res, { items, page, limit, total });
+});
+
+const updateDealer = asyncHandler(async (req, res) => {
+  const dealer = await Dealer.findById(req.params.id);
+  if (!dealer) throw ApiError.notFound('Dealer not found');
+  if (req.body.businessName !== undefined) dealer.businessName = req.body.businessName;
+  await dealer.save();
+  await audit({ actor: req.user._id, action: 'dealer.update', targetType: 'Dealer', targetId: String(dealer._id), metadata: req.body, ip: req.ip });
+  return ok(res, { dealer }, 'Dealer updated');
 });
 
 const dealerDecision = asyncHandler(async (req, res) => {
@@ -199,10 +223,11 @@ const deleteUser = asyncHandler(async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw ApiError.notFound('User not found');
   if (String(user._id) === String(req.user._id)) throw ApiError.badRequest('You cannot delete your own account');
-  if (user.role !== 'buyer') throw ApiError.badRequest('Only buyer accounts can be deleted from this page');
+  if (user.role !== 'buyer' && user.role !== 'dealer') throw ApiError.badRequest('Only buyer or dealer accounts can be deleted from this page');
+  if (user.role === 'dealer') await Dealer.deleteOne({ user: user._id });
   await User.deleteOne({ _id: user._id });
-  await audit({ actor: req.user._id, action: 'user.delete', targetType: 'User', targetId: String(user._id), metadata: { email: user.email }, ip: req.ip });
-  return ok(res, null, 'Buyer deleted');
+  await audit({ actor: req.user._id, action: 'user.delete', targetType: 'User', targetId: String(user._id), metadata: { email: user.email, role: user.role }, ip: req.ip });
+  return ok(res, null, user.role === 'dealer' ? 'Dealer deleted' : 'Buyer deleted');
 });
 
 const listGroups = asyncHandler(async (req, res) => {
@@ -305,6 +330,7 @@ module.exports = {
   deleteUser,
   userDecision,
   listDealers,
+  updateDealer,
   dealerDecision,
   listGroups,
   forceCancelGroup,

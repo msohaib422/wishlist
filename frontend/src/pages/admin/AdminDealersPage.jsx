@@ -1,53 +1,211 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck } from 'lucide-react'
+import { Pencil, Eye, BadgeCheck, XCircle, Trash2, User, Phone, MapPin, Calendar, ShieldCheck, ShieldX, FileText, Building2 } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import AdminList from './AdminList'
-import { StatusBadge } from '../../components/ui/Badge'
+import { Badge, StatusBadge } from '../../components/ui/Badge'
 import { Modal } from '../../components/ui/Modal'
-import { Select, Textarea } from '../../components/ui/Input'
+import { Input, Select, Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
 import { formatDate } from '../../lib/utils'
 
 export default function AdminDealersPage() {
   const queryClient = useQueryClient()
-  const [reviewing, setReviewing] = useState(null)
-  const { register, handleSubmit, reset } = useForm({ defaultValues: { decision: 'verified', reason: '' } })
-  const open = (d) => { setReviewing(d); reset({ decision: 'verified', reason: '' }) }
-  const decision = useMutation({
-    mutationFn: (values) => api.patch(`/admin/dealers/${reviewing._id}/decision`, values),
-    onSuccess: () => { toast.success('Verification updated'); setReviewing(null); queryClient.invalidateQueries() },
+  const [viewing, setViewing] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [rejecting, setRejecting] = useState(null)
+  const [reason, setReason] = useState('')
+  const [deleting, setDeleting] = useState(null)
+  const { register, handleSubmit, reset } = useForm()
+
+  const openView = (d) => setViewing(d)
+  const openEdit = (d) => {
+    setEditing(d)
+    reset({ name: d?.user?.name || '', businessName: d?.businessName || '', phone: d?.user?.phone || '', city: d?.user?.city || '', state: d?.user?.state || '', isActive: String(d?.user?.isActive) })
+  }
+  const openReject = (d) => { setRejecting(d); setReason('') }
+
+  const save = useMutation({
+    mutationFn: async (values) => {
+      const u = editing?.user || {}
+      await api.patch(`/admin/users/${u._id}`, { name: values.name, phone: values.phone, city: values.city, state: values.state, isActive: values.isActive === 'true' })
+      await api.patch(`/admin/dealers/${editing._id}`, { businessName: values.businessName })
+    },
+    onSuccess: () => { toast.success('Dealer updated'); setEditing(null); queryClient.invalidateQueries() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not update dealer'),
+  })
+
+  const decide = useMutation({
+    mutationFn: ({ id, decision, reason }) => api.patch(`/admin/dealers/${id}/decision`, { decision, reason }),
+    onSuccess: () => { toast.success('Verification updated'); setRejecting(null); setReason(''); queryClient.invalidateQueries() },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not update'),
   })
+
+  const confirmReject = () => {
+    if (!reason.trim()) { toast.error('Rejection reason is required'); return }
+    decide.mutate({ id: rejecting._id, decision: 'rejected', reason: reason.trim() })
+  }
+
+  const remove = useMutation({
+    mutationFn: (id) => api.delete(`/admin/users/${id}`),
+    onSuccess: () => { toast.success('Dealer deleted'); setDeleting(null); queryClient.invalidateQueries() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not delete dealer'),
+  })
+
   const columns = [
-    { key: 'business', header: 'Dealership', render: (r) => <div><p className="text-xs font-bold text-ink">{r.businessName}</p><p className="text-[11px] text-muted">{r.user?.name} · {r.user?.email}</p></div> },
-    { key: 'type', header: 'Type', render: (r) => r.businessType },
-    { key: 'location', header: 'Location', render: (r) => `${r.address?.city || '—'}, ${r.address?.state || ''}` },
-    { key: 'docs', header: 'Documents', render: (r) => (r.documents || []).length },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.verificationStatus} /> },
-    { key: 'submitted', header: 'Submitted', render: (r) => formatDate(r.verificationSubmittedAt || r.createdAt) },
+    { key: 'business', header: 'Dealership', className: 'text-center', render: (r) => <div className="text-center"><p className="text-xs font-bold text-ink">{r.businessName}</p><p className="text-[11px] text-muted break-all">{r.user?.name} · {r.user?.email}</p></div> },
+    { key: 'location', header: 'Location', className: 'text-center', render: (r) => `${r.address?.city || '—'}${r.address?.state ? `, ${r.address?.state}` : ''}` },
+    { key: 'status', header: 'Status', className: 'text-center', render: (r) => <StatusBadge status={r.verificationStatus || 'unverified'} /> },
+    { key: 'joined', header: 'Joined', className: 'text-center', render: (r) => formatDate(r.user?.createdAt || r.createdAt) },
   ]
+
+  const v = viewing
+
   return (
     <>
-      <AdminList eyebrow="Trust" title="Dealer management" description="Review verification submissions and manage dealership status."
-        queryKey="admin-dealers" endpoint="/admin/dealers"
-        filters={[{ key: 'status', label: 'All statuses', options: ['unverified', 'pending', 'verified', 'rejected', 'suspended'] }]}
-        columns={columns} rowActions={(r) => <button onClick={() => open(r)} className="inline-flex items-center gap-1 rounded-lg bg-canvas px-2.5 py-1.5 text-[11px] font-semibold text-accent-dark hover:bg-accent/10"><BadgeCheck className="h-3.5 w-3.5" /> Review</button>} />
-      <Modal open={Boolean(reviewing)} onOpenChange={(v) => !v && setReviewing(null)} title={`Review ${reviewing?.businessName}`} description={`${(reviewing?.documents || []).length} documents submitted`} size="sm"
-        footer={<><Button variant="ghost" onClick={() => setReviewing(null)}>Cancel</Button><Button loading={decision.isPending} onClick={handleSubmit((v) => decision.mutate(v))}>Apply decision</Button></>}>
-        <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
-          <div className="space-y-1.5">
-            {(reviewing?.documents || []).map((d) => (
-              <a key={d._id} href={d.url} target="_blank" rel="noreferrer" className="block rounded-lg border border-line px-3 py-2 text-xs capitalize text-ink hover:bg-canvas">{d.type.replace(/_/g, ' ')} · View ↗</a>
-            ))}
-            {!reviewing?.documents?.length && <p className="text-xs text-muted">No documents uploaded.</p>}
+      <AdminList eyebrow="Trust" title="Dealer management" description="Manage dealership accounts." queryKey="admin-dealers" endpoint="/admin/dealers" searchPlaceholder="Search name or email…"
+        filters={[{ key: 'status', label: 'All statuses', options: [{ value: 'verified', label: 'Verified' }, { value: 'unverified', label: 'Unverified' }] }]}
+        columns={columns} rowActionsClassName="text-center"
+        rowActions={(r) => (
+          <div className="flex items-center justify-center gap-1">
+            <button onClick={() => openView(r)} title="View" className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-ink"><Eye className="h-4 w-4" /></button>
+            <button onClick={() => openEdit(r)} title="Edit" className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-ink"><Pencil className="h-4 w-4" /></button>
+            <button onClick={() => setDeleting(r)} title="Delete" className="rounded-lg p-2 text-danger hover:bg-danger/10"><Trash2 className="h-4 w-4" /></button>
+            {(r.verificationStatus || 'unverified') === 'verified' ? (
+              <button onClick={() => decide.mutate({ id: r._id, decision: 'unverified' })} title="Revoke verification" className="rounded-lg p-2 text-danger hover:bg-danger/10"><XCircle className="h-4 w-4" /></button>
+            ) : (r.verificationStatus || 'unverified') === 'rejected' ? (
+              <button onClick={() => decide.mutate({ id: r._id, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
+            ) : (
+              <>
+                <button onClick={() => decide.mutate({ id: r._id, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
+                <button onClick={() => openReject(r)} title="Reject" className="rounded-lg p-2 text-danger hover:bg-danger/10"><XCircle className="h-4 w-4" /></button>
+              </>
+            )}
           </div>
-          <Select label="Decision" {...register('decision')}><option value="verified">Verify</option><option value="rejected">Reject</option><option value="suspended">Suspend</option><option value="pending">Pending</option><option value="unverified">Reset to unverified</option></Select>
-          <Textarea label="Reason (shown to dealer)" rows={3} {...register('reason')} placeholder="Enter reason" />
+        )} />
+
+      <Modal open={Boolean(v)} onOpenChange={() => {}} onClose={() => setViewing(null)} dismissible={false} title="Dealer Details" size="lg">
+        {v && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 border-b border-line pb-4">
+              {v.user?.avatar?.url ? (
+                <img src={v.user.avatar.url} alt="" className="h-14 w-14 rounded-2xl object-cover ring-1 ring-line" />
+              ) : (
+                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-ink text-lg font-bold text-white">{(v.businessName || '?').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}</div>
+              )}
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-lg font-bold text-ink">{v.businessName}</h3>
+                <p className="truncate text-sm text-muted">{v.user?.name} · {v.user?.email}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <StatusBadge status={v.verificationStatus || 'unverified'} />
+                  <Badge tone="ink">{v.businessType}</Badge>
+                </div>
+              </div>
+            </div>
+
+            <section>
+              <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Business Overview</h4>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <InfoRow icon={User} label="Person name" value={v.user?.name || 'Not provided'} />
+                <InfoRow icon={Building2} label="Business name" value={v.businessName} />
+                <InfoRow icon={ShieldCheck} label="Business type" value={v.businessType} />
+                <InfoRow icon={FileText} label="GSTIN" value={v.gstin || 'Not provided'} />
+                <InfoRow icon={Phone} label="Phone" value={v.phone || 'Not provided'} />
+                <InfoRow icon={User} label="Website" value={v.website || 'Not provided'} />
+                <InfoRow icon={Calendar} label="Years in business" value={v.yearsInBusiness ?? 0} />
+              </div>
+              {v.description && (
+                <div className="mt-2 rounded-xl border border-line bg-canvas/40 px-3 py-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Description</p>
+                  <p className="mt-0.5 text-sm font-medium text-ink">{v.description}</p>
+                </div>
+              )}
+            </section>
+
+            <section>
+              <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Location</h4>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <InfoRow icon={MapPin} label="Address" value={v.address?.line1 || 'Not provided'} />
+                <InfoRow icon={MapPin} label="City" value={v.address?.city || 'Not provided'} />
+                <InfoRow icon={MapPin} label="State" value={v.address?.state || 'Not provided'} />
+                <InfoRow icon={MapPin} label="PIN code" value={v.address?.pincode || 'Not provided'} />
+              </div>
+            </section>
+
+            <section>
+              <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Uploaded Documents</h4>
+              {(v.documents || []).length ? (
+                <div className="space-y-2">
+                  {(v.documents || []).map((d) => (
+                    <a key={d._id} href={d.url} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas/40 px-3 py-2 text-xs text-ink hover:bg-canvas">
+                      <span className="min-w-0 truncate font-semibold capitalize">{d.type.replace(/_/g, ' ')}</span>
+                      <span className="shrink-0 font-semibold text-accent-dark">View ↗</span>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted">No documents uploaded.</p>
+              )}
+            </section>
+
+            <section>
+              <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Verification</h4>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <InfoRow icon={ShieldCheck} label="Status" value={<StatusBadge status={v.verificationStatus || 'unverified'} />} />
+                <InfoRow icon={Calendar} label="Submitted" value={formatDate(v.verificationSubmittedAt || v.createdAt)} />
+                <InfoRow icon={Calendar} label="Reviewed" value={v.reviewedAt ? formatDate(v.reviewedAt) : 'Not reviewed'} />
+                <InfoRow icon={ShieldX} label="Account" value={v.user?.isActive ? 'Active' : 'Inactive'} />
+              </div>
+              {v.verificationStatus === 'rejected' && v.rejectionReason && (
+                <div className="mt-2 rounded-xl border border-danger/20 bg-danger/5 p-4">
+                  <h4 className="mb-1 text-xs font-bold uppercase tracking-wider text-danger">Rejection Reason</h4>
+                  <p className="text-sm text-ink">{v.rejectionReason}</p>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={Boolean(editing)} onOpenChange={(v) => !v && setEditing(null)} title="Edit dealer" size="sm"
+        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button loading={save.isPending} onClick={handleSubmit((v) => save.mutate(v))}>Save</Button></>}>
+        <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
+          <Input label="Person name" {...register('name')} placeholder="Enter person name" />
+          <Input label="Business name" {...register('businessName')} placeholder="Enter business name" />
+          <Input label="Phone" {...register('phone')} placeholder="Enter your phone number" />
+          <Input label="City" {...register('city')} placeholder="Enter your city" />
+          <Input label="State" {...register('state')} placeholder="Enter your state" />
+          <Select label="Account status" {...register('isActive')}><option value="true">Active</option><option value="false">Inactive</option></Select>
         </form>
       </Modal>
+
+      <Modal open={Boolean(rejecting)} onOpenChange={(v) => !v && setRejecting(null)} title="Reject dealer verification" size="sm"
+        footer={<><Button variant="ghost" onClick={() => setRejecting(null)}>Cancel</Button><Button variant="danger" loading={decide.isPending} onClick={confirmReject}>Confirm Rejection</Button></>}>
+        <div className="space-y-3">
+          <p className="text-sm text-muted">Provide a reason for rejecting this dealer's verification request. This reason will be shared with the dealer.</p>
+          <Textarea label="Rejection reason" rows={4} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Incomplete documents" />
+          {!reason.trim() && <p className="text-xs text-danger">Rejection reason is required.</p>}
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title="Delete dealer" size="sm"
+        footer={<><Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(deleting?.user?._id || deleting?._id)}>Delete</Button></>}>
+        <p className="text-sm text-muted">Are you sure you want to delete <span className="font-semibold text-ink">{deleting?.businessName}</span>? This action cannot be undone.</p>
+      </Modal>
     </>
+  )
+}
+
+function InfoRow({ icon: Icon, label, value }) {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-line bg-canvas/40 px-3 py-2">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</p>
+        <div className="mt-0.5 text-sm font-medium text-ink">{value ?? '—'}</div>
+      </div>
+    </div>
   )
 }

@@ -243,6 +243,9 @@ const verificationDecisionSchema = z.object({
   decision: z.enum(['verified', 'rejected', 'suspended', 'pending', 'unverified']),
   reason: z.string().max(500).optional(),
 });
+const adminDealerUpdateSchema = z.object({
+  businessName: z.string().trim().min(2).max(140).optional(),
+});
 const adminUserUpdateSchema = z.object({
   isActive: z.boolean().optional(),
   role: z.enum(['buyer', 'dealer', 'admin']).optional(),
@@ -306,6 +309,7 @@ module.exports = {
   dealerVerificationSchema,
   verificationDecisionSchema,
   adminUserUpdateSchema,
+  adminDealerUpdateSchema,
   userQuerySchema,
   settingsUpdateSchema,
   billingStatusSchema,

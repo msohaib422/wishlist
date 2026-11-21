@@ -23,10 +23,12 @@ export default function Button({
   className,
   children,
   disabled,
+  type = 'button',
   ...props
 }) {
   return (
     <button
+      type={type}
       className={cn(
         'inline-flex items-center justify-center whitespace-nowrap font-medium transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]',
         variants[variant],
