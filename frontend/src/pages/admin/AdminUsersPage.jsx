@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import api from '../../lib/api'
 import AdminList from './AdminList'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ConfirmDialog } from '../../components/ui/Modal'
 import { Input, Select, Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
 import { formatDate } from '../../lib/utils'
@@ -18,6 +18,7 @@ export default function AdminUsersPage() {
   const [rejecting, setRejecting] = useState(null)
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(null)
+  const [verifyTarget, setVerifyTarget] = useState(null)
   const { register, handleSubmit, reset } = useForm()
 
   const openEdit = (u) => { setEditing(u); reset({ name: u.name, phone: u.phone || '', city: u.city || '', state: u.state || '', isActive: String(u.isActive) }) }
@@ -71,12 +72,12 @@ export default function AdminUsersPage() {
             <button onClick={() => openEdit(r)} title="Edit" className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-ink"><Pencil className="h-4 w-4" /></button>
             <button onClick={() => setDeleting(r)} title="Delete" className="rounded-lg p-2 text-danger hover:bg-danger/10"><Trash2 className="h-4 w-4" /></button>
             {(r.verificationStatus || 'unverified') === 'verified' ? (
-              <button onClick={() => decide.mutate({ id: r._id, decision: 'unverified' })} title="Revoke verification" className="rounded-lg p-2 text-danger hover:bg-danger/10"><XCircle className="h-4 w-4" /></button>
+              <button onClick={() => setVerifyTarget({ u: r, decision: 'unverified' })} title="Revoke verification" className="rounded-lg p-2 text-danger hover:bg-danger/10"><XCircle className="h-4 w-4" /></button>
             ) : (r.verificationStatus || 'unverified') === 'rejected' ? (
-              <button onClick={() => decide.mutate({ id: r._id, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
+              <button onClick={() => setVerifyTarget({ u: r, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
             ) : (
               <>
-                <button onClick={() => decide.mutate({ id: r._id, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
+                <button onClick={() => setVerifyTarget({ u: r, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
                 <button onClick={() => openReject(r)} title="Reject" className="rounded-lg p-2 text-danger hover:bg-danger/10"><XCircle className="h-4 w-4" /></button>
               </>
             )}
@@ -165,6 +166,7 @@ export default function AdminUsersPage() {
           {!reason.trim() && <p className="text-xs text-danger">Rejection reason is required.</p>}
         </div>
       </Modal>
+      <ConfirmDialog open={Boolean(verifyTarget)} onOpenChange={(v) => !v && setVerifyTarget(null)} title={verifyTarget?.decision === 'verified' ? 'Verify user?' : 'Unverify user?'} description={verifyTarget?.decision === 'verified' ? 'Are you sure you want to verify this user?' : 'Are you sure you want to unverify this user?'} confirmLabel={verifyTarget?.decision === 'verified' ? 'Verify' : 'Unverify'} destructive={verifyTarget?.decision !== 'verified'} loading={decide.isPending} onConfirm={() => decide.mutate({ id: verifyTarget.u._id, decision: verifyTarget.decision }, { onSuccess: () => setVerifyTarget(null) })} />
       <Modal open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} title="Delete buyer" size="sm"
         footer={<><Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(deleting._id)}>Delete</Button></>}>
         <p className="text-sm text-muted">Are you sure you want to delete <span className="font-semibold text-ink">{deleting?.name}</span>? This action cannot be undone.</p>

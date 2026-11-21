@@ -29,7 +29,6 @@ export function Modal({ open, onOpenChange, title, description, children, footer
           <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
             <div>
               <Dialog.Title className="text-base font-bold text-ink">{title}</Dialog.Title>
-              {description && <Dialog.Description className="mt-1 text-xs text-muted">{description}</Dialog.Description>}
             </div>
             <Dialog.Close asChild>
               <button type="button" onClick={handleClose} className="rounded-lg p-1.5 text-muted transition hover:bg-canvas hover:text-ink" aria-label="Close">
@@ -51,7 +50,6 @@ export function ConfirmDialog({ open, onOpenChange, title = 'Are you sure?', des
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      description={description}
       size="sm"
       footer={
         <>

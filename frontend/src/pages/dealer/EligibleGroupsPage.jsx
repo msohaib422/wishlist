@@ -43,10 +43,10 @@ function SubmitOfferModal({ group, onClose }) {
     <Modal open={Boolean(group)} onOpenChange={(v) => !v && onClose()} title="Submit a quotation" description={group?.title} size="lg"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button form="offer-form" type="submit" loading={isSubmitting || submit.isPending}>Submit quotation</Button></>}>
       <form id="offer-form" onSubmit={handleSubmit((v) => submit.mutate({ ...v, onRoadPrice: v.onRoadPrice || undefined }))} className="grid gap-4 sm:grid-cols-2">
-        <Input label="Price per unit (₹)" type="number" {...register('pricePerUnit')} error={errors.pricePerUnit?.message} placeholder="Enter price per unit" />
-        <Input label="Final group price (₹)" type="number" {...register('finalPrice')} error={errors.finalPrice?.message} placeholder="Enter final group price" />
-        <Input label="Discount (₹)" type="number" {...register('discount')} placeholder="Enter discount amount" />
-        <Input label="On-road price (₹, optional)" type="number" {...register('onRoadPrice')} placeholder="Enter on-road price" />
+        <Input label="Price per unit (Rs.)" type="number" {...register('pricePerUnit')} error={errors.pricePerUnit?.message} placeholder="Enter price per unit" />
+        <Input label="Final group price (Rs.)" type="number" {...register('finalPrice')} error={errors.finalPrice?.message} placeholder="Enter final group price" />
+        <Input label="Discount (Rs.)" type="number" {...register('discount')} placeholder="Enter discount amount" />
+        <Input label="On-road price (Rs., optional)" type="number" {...register('onRoadPrice')} placeholder="Enter on-road price" />
         <Input label="Delivery (days)" type="number" {...register('deliveryDays')} error={errors.deliveryDays?.message} placeholder="Enter delivery days" />
         <Input label="Validity (days)" type="number" {...register('validityDays')} error={errors.validityDays?.message} placeholder="Enter validity days" />
         <Input label="Warranty" placeholder="e.g. 3 years" {...register('warranty')} />

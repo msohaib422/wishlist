@@ -1,4 +1,5 @@
 const Manufacturer = require('../models/Manufacturer');
+const mongoose = require('mongoose');
 const Vehicle = require('../models/Vehicle');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
@@ -8,11 +9,24 @@ const { audit } = require('../utils/audit');
 /* ---------------------------- manufacturers --------------------------- */
 
 const listManufacturers = asyncHandler(async (req, res) => {
+  const q = req.query || {};
   const filter = {};
-  if (req.query.featured === true || req.query.featured === 'true') filter.isFeatured = true;
+  if (q.featured === true || q.featured === 'true') filter.isFeatured = true;
+  if (q.status === 'featured') filter.isFeatured = true;
+  if (q.status === 'active') filter.isActive = true;
+  if (q.status === 'inactive') filter.isActive = false;
+  if (q.search) {
+    const regex = new RegExp(String(q.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ name: regex }, { country: regex }];
+  }
   if (!req.user || req.user.role !== 'admin') filter.isActive = true;
-  const items = await Manufacturer.find(filter).sort({ isFeatured: -1, name: 1 }).lean();
-  return ok(res, { items });
+  const page = Number(q.page) || 1;
+  const limit = Number(q.limit) || 12;
+  const [items, total] = await Promise.all([
+    Manufacturer.find(filter).sort({ isFeatured: -1, name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Manufacturer.countDocuments(filter),
+  ]);
+  return paginated(res, { items, page, limit, total });
 });
 
 const createManufacturer = asyncHandler(async (req, res) => {
@@ -44,10 +58,43 @@ const VEHICLE_SORT = {
   popular: { isPopular: -1, isFeatured: -1, createdAt: -1 },
 };
 
+const normalizeVehicle = async (items) => {
+  const ids = items
+    .map((v) => v.manufacturer)
+    .filter((m) => m && mongoose.Types.ObjectId.isValid(m));
+  const manufacturers = ids.length
+    ? await Manufacturer.find({ _id: { $in: ids } }).select('name logo country').lean()
+    : [];
+  const mfrMap = new Map(manufacturers.map((m) => [String(m._id), m]));
+  const stringNames = items
+    .map((v) => (typeof v.manufacturer === 'string' ? v.manufacturer.trim() : null))
+    .filter(Boolean);
+  const nameMatches = stringNames.length
+    ? await Manufacturer.find({ name: { $in: stringNames } }).select('name logo country').lean()
+    : [];
+  const nameMap = new Map(nameMatches.map((m) => [m.name.toLowerCase(), m]));
+  return items.map((v) => {
+    const m = v.manufacturer;
+    let manufacturer = null;
+    if (m && mongoose.Types.ObjectId.isValid(m)) {
+      const doc = mfrMap.get(String(m));
+      manufacturer = doc ? { _id: doc._id, name: doc.name, logo: doc.logo, country: doc.country } : null;
+    } else if (typeof m === 'string' && m.trim()) {
+      const doc = nameMap.get(m.trim().toLowerCase());
+      manufacturer = doc ? { _id: doc._id, name: doc.name, logo: doc.logo, country: doc.country } : { name: m.trim() };
+    } else if (m && typeof m === 'object') {
+      manufacturer = m;
+    }
+    return { ...v, manufacturer };
+  });
+};
+
 const listVehicles = asyncHandler(async (req, res) => {
   const q = req.query || {};
   const filter = {};
   if (!req.user || req.user.role !== 'admin') filter.isActive = true;
+  if (q.status === 'active') filter.isActive = true;
+  if (q.status === 'inactive') filter.isActive = false;
   if (q.manufacturer) filter.manufacturer = q.manufacturer;
   if (q.bodyType) filter.bodyType = q.bodyType;
   if (q.fuelType) filter.fuelType = q.fuelType;
@@ -68,22 +115,23 @@ const listVehicles = asyncHandler(async (req, res) => {
   const limit = q.limit || 12;
   const [items, total] = await Promise.all([
     Vehicle.find(filter)
-      .populate('manufacturer', 'name logo country')
       .sort(VEHICLE_SORT[q.sort] || VEHICLE_SORT.newest)
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
     Vehicle.countDocuments(filter),
   ]);
-  return paginated(res, { items, page, limit, total });
+  const normalized = await normalizeVehicle(items);
+  return paginated(res, { items: normalized, page, limit, total });
 });
 
 const getVehicle = asyncHandler(async (req, res) => {
-  const vehicle = await Vehicle.findById(req.params.id).populate('manufacturer', 'name logo country').lean();
+  const vehicle = await Vehicle.findById(req.params.id).lean();
   if (!vehicle || (!vehicle.isActive && (!req.user || req.user.role !== 'admin'))) {
     throw ApiError.notFound('Vehicle not found');
   }
-  return ok(res, { vehicle });
+  const [normalized] = await normalizeVehicle([vehicle]);
+  return ok(res, { vehicle: normalized });
 });
 
 const createVehicle = asyncHandler(async (req, res) => {

@@ -6,14 +6,14 @@ const TRANSMISSIONS = ['Manual', 'Automatic', 'AMT'];
 
 const vehicleSchema = new mongoose.Schema(
   {
-    manufacturer: { type: mongoose.Schema.Types.ObjectId, ref: 'Manufacturer', required: true },
-    model: { type: String, required: true, trim: true, maxlength: 80 },
-    variant: { type: String, required: true, trim: true, maxlength: 120 },
-    year: { type: Number, required: true, min: 1990, max: 2100 },
-    bodyType: { type: String, enum: BODY_TYPES, required: true },
-    fuelType: { type: String, enum: FUEL_TYPES, required: true },
-    transmission: { type: String, enum: TRANSMISSIONS, required: true },
-    exShowroomPrice: { type: Number, required: true, min: 0 },
+    manufacturer: { type: mongoose.Schema.Types.ObjectId, ref: 'Manufacturer',  },
+    model: { type: String, trim: true, maxlength: 80 },
+    variant: { type: String, trim: true, maxlength: 120 },
+    year: { type: Number, min: 1990, max: 2100 },
+    bodyType: { type: String, enum: BODY_TYPES,  },
+    fuelType: { type: String, enum: FUEL_TYPES,  },
+    transmission: { type: String, enum: TRANSMISSIONS,  },
+    exShowroomPrice: { type: Number, min: 0 },
     seats: { type: Number, default: 5, min: 1, max: 12 },
     engine: { type: String, default: '', maxlength: 80 },
     mileage: { type: String, default: '', maxlength: 60 },
@@ -22,7 +22,7 @@ const vehicleSchema = new mongoose.Schema(
     features: [{ type: String, trim: true, maxlength: 120 }],
     images: [
       {
-        url: { type: String, required: true },
+        url: { type: String,  },
         publicId: { type: String, default: '' },
       },
     ],
@@ -33,7 +33,7 @@ const vehicleSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-vehicleSchema.index({ manufacturer: 1, model: 1, variant: 1, year: 1 }, { unique: true });
+vehicleSchema.index({ manufacturer: 1, model: 1, variant: 1, year: 1 });
 vehicleSchema.index({ bodyType: 1, fuelType: 1 });
 vehicleSchema.index({ exShowroomPrice: 1 });
 vehicleSchema.index({ isActive: 1, isFeatured: -1 });
