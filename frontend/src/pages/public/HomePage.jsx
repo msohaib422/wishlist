@@ -55,7 +55,7 @@ export default function HomePage() {
               <div className="absolute bottom-8 left-8 right-8 rounded-2xl border border-white/15 bg-ink/80 p-4 backdrop-blur">
                 <div className="flex items-center justify-between">
                   <div><p className="text-[10px] uppercase tracking-wider text-white/50">Group deal</p><p className="text-lg font-extrabold text-white">Hyundai Creta SX(O)</p></div>
-                  <div className="text-right"><p className="text-[10px] uppercase tracking-wider text-white/50">Group price</p><p className="text-lg font-extrabold text-accent">Rs. 15.9 L</p></div>
+                  <div className="text-right"><p className="text-[10px] uppercase tracking-wider text-white/50">Group price</p><p className="text-lg font-extrabold text-accent">Rs. 15.9 Lac</p></div>
                 </div>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full w-4/5 rounded-full bg-accent" /></div>
                 <p className="mt-2 text-[11px] text-white/50">8 of 10 members joined · 3 dealer offers received</p>
