@@ -24,6 +24,11 @@ const userSchema = new mongoose.Schema(
       publicId: { type: String, default: '' },
     },
     isActive: { type: Boolean, default: true },
+    verificationStatus: {
+      type: String,
+      enum: ['unverified', 'pending', 'verified', 'rejected', 'suspended'],
+      default: 'unverified',
+    },
     emailVerified: { type: Boolean, default: false },
     lastLoginAt: { type: Date },
     resetPasswordToken: { type: String, select: false },

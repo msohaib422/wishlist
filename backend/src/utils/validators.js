@@ -246,6 +246,10 @@ const adminUserUpdateSchema = z.object({
   isActive: z.boolean().optional(),
   role: z.enum(['buyer', 'dealer', 'admin']).optional(),
   name: z.string().trim().min(2).max(120).optional(),
+  phone: z.string().trim().max(20).optional(),
+  city: z.string().trim().max(80).optional(),
+  state: z.string().trim().max(80).optional(),
+  verificationStatus: z.enum(['unverified', 'pending', 'verified', 'rejected', 'suspended']).optional(),
 });
 const userQuerySchema = z.object({
   ...pagination,

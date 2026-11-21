@@ -18,6 +18,8 @@ const NOTIFICATION_TYPES = [
   'review_received',
   'dealer_verified',
   'dealer_rejected',
+  'buyer_verified',
+  'buyer_rejected',
   'report_update',
   'system',
 ];

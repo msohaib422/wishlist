@@ -20,6 +20,7 @@ async function withDealer(user) {
   if (user.role === 'dealer') {
     const dealer = await Dealer.findOne({ user: user._id }).lean();
     obj.dealer = dealer || null;
+    if (dealer) obj.verificationStatus = dealer.verificationStatus;
   }
   return obj;
 }
