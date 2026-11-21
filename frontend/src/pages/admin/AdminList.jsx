@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import api from '../../lib/api'
@@ -9,11 +9,12 @@ import { Select } from '../../components/ui/Input'
 
 export default function AdminList({
   eyebrow, title, description, queryKey, endpoint, columns = [], filters = [],
-  searchPlaceholder, actions, rowActions, rowActionsClassName = '', onRowClick, emptyTitle, extraParams = {},
+  searchPlaceholder, actions, rowActions, rowActionsClassName = '', onRowClick, emptyTitle, extraParams = {}, resetPageToken,
 }) {
   const [page, setPage] = useState(1)
   const [params, setParams] = useState({})
   const [search, setSearch] = useState('')
+  useEffect(() => { if (resetPageToken !== undefined) setPage(1) }, [resetPageToken])
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [queryKey, page, params, search],
     queryFn: () => {

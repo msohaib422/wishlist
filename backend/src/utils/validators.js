@@ -79,17 +79,25 @@ const createManufacturerSchema = z.object({
   isActive: z.boolean().optional(),
 });
 const updateManufacturerSchema = createManufacturerSchema.partial();
+const manufacturerQuerySchema = z.object({
+  ...pagination,
+  search: z.string().trim().max(120).optional(),
+  featured: z.coerce.boolean().optional(),
+  status: z.string().trim().max(20).optional(),
+});
+
+const emptyToUndefined = (v) => (v === '' || v === null ? undefined : v);
 
 const createVehicleSchema = z.object({
-  manufacturer: objectId,
-  model: z.string().trim().min(1).max(80),
-  variant: z.string().trim().min(1).max(120),
-  year: z.coerce.number().int().min(1990).max(2100),
-  bodyType: z.enum(['Hatchback', 'Sedan', 'SUV', 'MUV', 'Coupe', 'Convertible', 'Pickup', 'Van']),
-  fuelType: z.enum(['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid']),
-  transmission: z.enum(['Manual', 'Automatic', 'AMT']),
-  exShowroomPrice: z.coerce.number().min(1),
-  seats: z.coerce.number().int().min(1).max(12).optional(),
+  manufacturer: z.preprocess((v) => (v === '' || v === null ? undefined : v), objectId.optional()),
+  model: z.string().trim().max(80).optional(),
+  variant: z.string().trim().max(120).optional(),
+  year: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1990).max(2100).optional()),
+  bodyType: z.preprocess(emptyToUndefined, z.enum(['Hatchback', 'Sedan', 'SUV', 'MUV', 'Coupe', 'Convertible', 'Pickup', 'Van']).optional()),
+  fuelType: z.preprocess(emptyToUndefined, z.enum(['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid']).optional()),
+  transmission: z.preprocess(emptyToUndefined, z.enum(['Manual', 'Automatic', 'AMT']).optional()),
+  exShowroomPrice: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional()),
+  seats: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(12).optional()),
   engine: z.string().max(80).optional(),
   mileage: z.string().max(60).optional(),
   power: z.string().max(60).optional(),
@@ -98,7 +106,7 @@ const createVehicleSchema = z.object({
   images: z
     .array(
       z.object({
-        url: z.string().min(1),
+        url: z.string().url('Invalid image URL'),
         publicId: z.string().optional(),
       })
     )
@@ -112,7 +120,7 @@ const updateVehicleSchema = createVehicleSchema.partial();
 const vehicleQuerySchema = z.object({
   ...pagination,
   search: z.string().trim().max(120).optional(),
-  manufacturer: objectId.optional(),
+  manufacturer: z.preprocess((v) => (v === '' || v === null ? undefined : v), objectId.optional()),
   bodyType: z.string().optional(),
   fuelType: z.string().optional(),
   transmission: z.string().optional(),
@@ -120,6 +128,7 @@ const vehicleQuerySchema = z.object({
   maxPrice: z.coerce.number().min(0).optional(),
   seats: z.coerce.number().int().min(1).optional(),
   sort: z.enum(['newest', 'price_asc', 'price_desc', 'popular']).default('newest'),
+  status: z.string().trim().max(20).optional(),
   featured: z.coerce.boolean().optional(),
 });
 
@@ -288,6 +297,7 @@ module.exports = {
   updateProfileSchema,
   createManufacturerSchema,
   updateManufacturerSchema,
+  manufacturerQuerySchema,
   createVehicleSchema,
   updateVehicleSchema,
   vehicleQuerySchema,

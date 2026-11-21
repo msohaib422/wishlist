@@ -2,9 +2,9 @@ const router = require('express').Router();
 const ctrl = require('../controllers/catalog.controller');
 const { protect, authorize, optionalAuth } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { idParam, createManufacturerSchema, updateManufacturerSchema, createVehicleSchema, updateVehicleSchema, vehicleQuerySchema } = require('../utils/validators');
+const { idParam, createManufacturerSchema, updateManufacturerSchema, createVehicleSchema, updateVehicleSchema, vehicleQuerySchema, manufacturerQuerySchema } = require('../utils/validators');
 
-router.get('/manufacturers', ctrl.listManufacturers);
+router.get('/manufacturers', optionalAuth, validate(manufacturerQuerySchema, 'query'), ctrl.listManufacturers);
 router.get('/vehicles', optionalAuth, validate(vehicleQuerySchema, 'query'), ctrl.listVehicles);
 router.get('/vehicles/:id', optionalAuth, validate(idParam, 'params'), ctrl.getVehicle);
 

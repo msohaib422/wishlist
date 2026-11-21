@@ -8,11 +8,11 @@ export function cn(...inputs) {
 export function formatINR(value, compact = false) {
   const n = Number(value || 0)
   if (compact) {
-    if (n >= 10000000) return `₹${(n / 10000000).toFixed(2)} Cr`
-    if (n >= 100000) return `₹${(n / 100000).toFixed(2)} L`
-    if (n >= 1000) return `₹${(n / 1000).toFixed(1)}k`
+    if (n >= 10000000) return `Rs. ${(n / 10000000).toFixed(2)} Cr`
+    if (n >= 100000) return `Rs. ${(n / 100000).toFixed(2)} L`
+    if (n >= 1000) return `Rs. ${(n / 1000).toFixed(1)}k`
   }
-  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+  return `Rs. ${n.toLocaleString('en-PK', { maximumFractionDigits: 2 })}`
 }
 
 export function formatDate(value, opts = {}) {
