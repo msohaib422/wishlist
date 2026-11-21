@@ -130,6 +130,13 @@ export default function AdminUsersPage() {
               </div>
             </section>
 
+            {v.cnicImage?.url && (
+              <section>
+                <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">CNIC Image</h4>
+                <img src={v.cnicImage.url} alt="CNIC" className="h-40 w-full rounded-xl object-cover ring-1 ring-line" />
+              </section>
+            )}
+
             {v.verificationStatus === 'rejected' && v.rejectionReason && (
               <section className="rounded-xl border border-danger/20 bg-danger/5 p-4">
                 <h4 className="mb-1 text-xs font-bold uppercase tracking-wider text-danger">Rejection Reason</h4>

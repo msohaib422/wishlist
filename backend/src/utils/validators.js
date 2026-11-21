@@ -67,6 +67,7 @@ const updateProfileSchema = z.object({
   city: z.string().trim().max(80).optional(),
   state: z.string().trim().max(80).optional(),
   avatar: z.object({ url: z.string(), publicId: z.string().optional() }).optional(),
+  cnicImage: z.object({ url: z.string(), publicId: z.string().optional() }).optional(),
 });
 
 /* ----------------------------- catalog ------------------------------ */

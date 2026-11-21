@@ -151,7 +151,7 @@ const changePassword = asyncHandler(async (req, res) => {
 });
 
 const updateProfile = asyncHandler(async (req, res) => {
-  const { name, phone, city, state, avatar } = req.body;
+  const { name, phone, city, state, avatar, cnicImage } = req.body;
   const user = await User.findById(req.user._id);
   if (name !== undefined) user.name = name;
   if (phone !== undefined) user.phone = phone;
@@ -160,6 +160,10 @@ const updateProfile = asyncHandler(async (req, res) => {
   if (avatar !== undefined) {
     if (user.avatar?.publicId) await destroyFile(user.avatar.publicId);
     user.avatar = { url: avatar.url, publicId: avatar.publicId || '' };
+  }
+  if (cnicImage !== undefined) {
+    if (user.cnicImage?.publicId) await destroyFile(user.cnicImage.publicId);
+    user.cnicImage = { url: cnicImage.url, publicId: cnicImage.publicId || '' };
   }
   await user.save();
   return ok(res, { user: await withDealer(user) }, 'Profile updated');

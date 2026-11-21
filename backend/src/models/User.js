@@ -23,6 +23,10 @@ const userSchema = new mongoose.Schema(
       url: { type: String, default: '' },
       publicId: { type: String, default: '' },
     },
+    cnicImage: {
+      url: { type: String, default: '' },
+      publicId: { type: String, default: '' },
+    },
     isActive: { type: Boolean, default: true },
     verificationStatus: {
       type: String,
