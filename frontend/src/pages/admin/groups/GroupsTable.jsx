@@ -100,8 +100,10 @@ export default function GroupsTable({ groups, statuses, loading, onView, onEdit,
           <thead>
             <tr className="border-b border-line bg-canvas/70">
               {COLS.map((c) => (
-                <th key={c.key} scope="col" className={`overflow-hidden px-3 py-3 text-[11px] font-bold uppercase tracking-wide text-muted ${c.key === 'actions' ? 'text-right' : ''}`}>
-                  <span className="block truncate">{c.label}</span>
+                <th key={c.key} scope="col" className={`overflow-hidden px-3 py-3 text-[11px] font-bold uppercase tracking-wide text-muted ${c.key === 'actions' ? 'text-left' : ''}`}>
+                  {c.key === 'actions'
+                    ? <span className="block w-8 text-center">{c.label}</span>
+                    : <span className="block truncate">{c.label}</span>}
                 </th>
               ))}
             </tr>
