@@ -1,61 +1,162 @@
+const mongoose = require('mongoose');
 const Purchase = require('../models/Purchase');
 const Group = require('../models/Group');
+const GroupMember = require('../models/GroupMember');
 const DealerOffer = require('../models/DealerOffer');
 const Dealer = require('../models/Dealer');
 const User = require('../models/User');
+const Vehicle = require('../models/Vehicle');
 const { uploadBuffer } = require('../config/cloudinary');
 const { notify, notifyMany } = require('./notification.service');
 const { isActiveMember, checkCompletion } = require('./group.service');
 const { generateBillForPurchase } = require('./billing.service');
+const { generateDealerInvoice } = require('./invoice.service');
+const { withPurchaseTransaction } = require('../utils/dbTransaction');
+const { audit } = require('../utils/audit');
 const ApiError = require('../utils/ApiError');
+
+const PURCHASE_POPULATE = [
+  { path: 'group', select: 'title status city state vehicle memberCount targetSize minMembers maxCapacity maxCapacityUnlimited selectedOffer purchaseDeadline createdAt updatedAt', populate: [{ path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } }, { path: 'createdBy', select: 'name email' }] },
+  { path: 'offer', select: 'finalPrice pricePerUnit currency priceType onRoadPrice deliveryDays estimatedDeliveryTimeframe availability status revisionCount expiresAt taxes deliveryCharges totalPayable totalPayableSource' },
+  { path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } },
+  { path: 'dealer', select: 'businessName businessType gstin phone address rating verificationStatus', populate: { path: 'user', select: 'name email phone' } },
+  { path: 'buyer', select: 'name email phone' },
+  { path: 'verifiedBy', select: 'name email' },
+  { path: 'invoice' },
+];
 
 async function notifyAdmins(payload) {
   const admins = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
-  await notifyMany(admins.map((a) => a._id), payload);
+  await notifyMany(admins.map((a) => String(a._id)), payload);
 }
 
-/** Buyer initiates an individual purchase against the group's selected offer. */
-async function initiate({ group, offer, buyer, note = '' }) {
-  if (group.isDeleted) {
-    throw ApiError.badRequest('This group is no longer active');
-  }
-  if (group.status !== 'deal_selected') {
-    throw ApiError.badRequest('Purchases can only be started after a deal is selected');
-  }
-  if (String(group.selectedOffer) !== String(offer._id)) {
-    throw ApiError.badRequest('Only the selected offer can be purchased');
-  }
-  if (group.purchaseDeadline && group.purchaseDeadline.getTime() < Date.now()) {
-    throw ApiError.badRequest('The purchase window for this group has closed');
-  }
-  if (!(await isActiveMember(group._id, buyer._id))) {
-    throw ApiError.forbidden('Only active group members can make a purchase');
-  }
-  const existing = await Purchase.findOne({ group: group._id, buyer: buyer._id });
-  if (existing) throw ApiError.conflict('You already have a purchase record for this group');
+async function dealerUser(dealerId) {
+  const dealer = await Dealer.findById(dealerId).populate('user', '_id').lean();
+  return dealer?.user?._id || null;
+}
 
-  const unitPrice = offer.finalPrice;
+function hasValue(v) {
+  return v !== undefined && v !== null && v !== '';
+}
+
+/** Snapshot of the exact quotation terms in force when the purchase is initiated. */
+function snapshotTerms(offer, group) {
+  const mandatory = ['taxes', 'registrationCharges', 'insuranceCharges', 'deliveryCharges', 'otherMandatoryCharges']
+    .reduce((sum, key) => sum + (Number(offer[key]) || 0), 0);
+  const explicit = hasValue(offer.totalPayable) ? Number(offer.totalPayable) : hasValue(offer.onRoadPrice) ? Number(offer.onRoadPrice) : null;
+  const unitPrice = Number(offer.finalPrice) || 0;
+  const totalPayable = explicit ?? unitPrice + mandatory;
+  return {
+    offer: offer._id,
+    revision: (offer.revisionCount || 0) + 1,
+    finalPrice: unitPrice,
+    pricePerUnit: Number(offer.pricePerUnit) || unitPrice,
+    currency: offer.currency || 'INR',
+    priceType: offer.priceType || 'unspecified',
+    deliveryDays: offer.deliveryDays,
+    estimatedDeliveryTimeframe: offer.estimatedDeliveryTimeframe || '',
+    availability: offer.availability || 'unspecified',
+    taxes: Number(offer.taxes) || 0,
+    deliveryCharges: Number(offer.deliveryCharges) || 0,
+    registrationCharges: Number(offer.registrationCharges) || 0,
+    insuranceCharges: Number(offer.insuranceCharges) || 0,
+    otherMandatoryCharges: Number(offer.otherMandatoryCharges) || 0,
+    onRoadPrice: hasValue(offer.onRoadPrice) ? Number(offer.onRoadPrice) : undefined,
+    totalPayable,
+    totalPayableSource: explicit != null ? (offer.totalPayableSource || 'quotation_total') : 'agreed_amount_plus_declared_charges',
+    capturedAt: new Date(),
+  };
+}
+
+async function recordHistory(purchase, { action, fromStatus, toStatus, actor, actorRole = 'system', note = '', session = null }) {
+  purchase.history.push({
+    at: new Date(),
+    actor: actor || undefined,
+    actorRole,
+    action,
+    fromStatus,
+    toStatus,
+    note: String(note || '').slice(0, 1000),
+  });
+}
+
+async function recordVerification(purchase, { action, fromStatus, toStatus, actor, notes = '', session = null }) {
+  purchase.verificationHistory.push({
+    at: new Date(),
+    actor: actor || undefined,
+    action,
+    fromStatus,
+    toStatus,
+    notes: String(notes || '').slice(0, 2000),
+  });
+}
+
+async function writeAudit({ actor, action, purchase, note, ip, metadata = {} }) {
+  await audit({
+    actor,
+    action,
+    targetType: 'Purchase',
+    targetId: String(purchase._id),
+    metadata: { note: note || '', fromStatus: metadata.fromStatus, toStatus: metadata.toStatus, ...metadata },
+    ip,
+  });
+}
+
+/** Buyer (or admin on behalf of a member) initiates a purchase against the selected offer. */
+async function initiate({ group, offer, buyer, note = '', actor = null, ip = '' }) {
+  if (group.isDeleted) throw ApiError.badRequest('This group is no longer active');
+  if (group.status !== 'deal_selected') throw ApiError.badRequest('Purchases can only be started after a deal is selected');
+  if (String(group.selectedOffer) !== String(offer._id)) throw ApiError.badRequest('Only the selected offer can be purchased');
+  if (offer.status !== 'selected' && offer.status !== 'active') throw ApiError.badRequest('The selected quotation is no longer eligible');
+  if (group.purchaseDeadline && group.purchaseDeadline.getTime() < Date.now()) throw ApiError.badRequest('The purchase window for this group has closed');
+  if (!(await isActiveMember(group._id, buyer._id))) throw ApiError.forbidden('Only active group members can make a purchase');
+
+  const existing = await Purchase.findOne({ group: group._id, buyer: buyer._id }).lean();
+  if (existing) throw ApiError.conflict('A purchase already exists for this buyer in this group');
+
+  const snapshot = snapshotTerms(offer, group);
+  const unitPrice = snapshot.finalPrice;
   const purchase = await Purchase.create({
     group: group._id,
     offer: offer._id,
     dealer: offer.dealer,
     buyer: buyer._id,
     vehicle: group.vehicle,
+    quantity: 1,
     unitPrice,
     totalAmount: unitPrice,
+    quotationSnapshot: snapshot,
+    agreedTerms: {
+      unitPrice,
+      quantity: 1,
+      totalAmount: unitPrice,
+      currency: snapshot.currency,
+      totalPayable: snapshot.totalPayable,
+      totalPayableSource: snapshot.totalPayableSource,
+      deliveryDays: snapshot.deliveryDays,
+    },
     status: 'pending_dealer_confirmation',
     dealerNote: note,
     purchaseDate: new Date(),
+    history: [{
+      at: new Date(),
+      actor: actor || buyer._id,
+      actorRole: actor ? 'admin' : 'buyer',
+      action: 'purchase_initiated',
+      fromStatus: null,
+      toStatus: 'pending_dealer_confirmation',
+      note: note || '',
+    }],
   });
 
-  const dealer = await Dealer.findById(offer.dealer).populate('user', '_id').lean();
-  if (dealer?.user) {
-    await notify(dealer.user._id, {
+  const dealerRecipient = await dealerUser(offer.dealer);
+  if (dealerRecipient) {
+    await notify(dealerRecipient, {
       type: 'purchase_initiated',
       title: 'New purchase to confirm',
       message: `A buyer initiated a purchase for "${group.title}". Please confirm it.`,
       data: { purchase: String(purchase._id), group: String(group._id) },
-      link: `/dealer/purchases`,
+      link: '/dealer/purchases',
       email: true,
     });
   }
@@ -66,17 +167,34 @@ async function initiate({ group, offer, buyer, note = '' }) {
     data: { purchase: String(purchase._id) },
     link: `/purchases/${purchase._id}`,
   });
+  if (actor) {
+    await writeAudit({ actor, action: 'purchase.admin_initiated', purchase, note, ip, metadata: { toStatus: 'pending_dealer_confirmation' } });
+  }
   return purchase;
 }
 
-/** Dealer confirms an initiated purchase. */
-async function dealerConfirm(purchase, note) {
+/** Admin-only initiation: resolves an eligible group + selected offer + member. */
+async function adminInitiate({ groupId, offerId, buyerId, note = '', adminId, ip = '' }) {
+  const [group, offer, buyer] = await Promise.all([
+    Group.findById(groupId),
+    DealerOffer.findById(offerId),
+    User.findById(buyerId),
+  ]);
+  if (!group) throw ApiError.notFound('Group not found');
+  if (!offer) throw ApiError.notFound('Selected quotation not found');
+  if (!buyer || buyer.role !== 'buyer') throw ApiError.notFound('Buyer not found');
+  return initiate({ group, offer, buyer, note, actor: adminId, ip });
+}
+
+async function dealerConfirm(purchase, note, actor) {
   if (purchase.status !== 'pending_dealer_confirmation') {
     throw ApiError.badRequest('This purchase cannot be confirmed in its current state');
   }
+  const from = purchase.status;
   purchase.status = 'confirmed';
-  if (note) purchase.dealerNote = note;
-  await purchase.save();
+  if (note) purchase.dealerNote = String(note).slice(0, 1000);
+  await recordHistory(purchase, { action: 'dealer_confirmed', fromStatus: from, toStatus: 'confirmed', actor, actorRole: 'dealer', note });
+  await purchase.save({ session: null });
   await notify(purchase.buyer, {
     type: 'purchase_status',
     title: 'Purchase confirmed by dealer',
@@ -88,32 +206,87 @@ async function dealerConfirm(purchase, note) {
   return purchase;
 }
 
-/** Buyer uploads evidence (booking receipt / invoice). */
-async function addEvidence(purchase, file, note) {
-  if (!file) throw ApiError.badRequest('Please choose a file to upload');
+async function dealerDecline(purchase, reason, actor, ip = '') {
+  if (purchase.status !== 'pending_dealer_confirmation') {
+    throw ApiError.badRequest('Only a pending purchase can be declined');
+  }
+  const from = purchase.status;
+  purchase.status = 'cancelled';
+  purchase.cancelReason = String(reason).slice(0, 500);
+  purchase.declinedAt = new Date();
+  purchase.declineReason = String(reason).slice(0, 500);
+  await recordHistory(purchase, { action: 'dealer_declined', fromStatus: from, toStatus: 'cancelled', actor, actorRole: 'dealer', note: reason });
+  await purchase.save();
+  await writeAudit({ actor, action: 'purchase.dealer_declined', purchase, note: reason, ip, metadata: { fromStatus: from, toStatus: 'cancelled' } });
+  await notify(purchase.buyer, {
+    type: 'purchase_status',
+    title: 'Purchase declined by dealer',
+    message: `The dealer declined your purchase. Reason: ${reason}`,
+    data: { purchase: String(purchase._id) },
+    link: `/purchases/${purchase._id}`,
+    email: true,
+  });
+  await notifyAdmins({
+    type: 'purchase_status',
+    title: 'Purchase declined by dealer',
+    message: `A dealer declined a purchase. Reason: ${reason}`,
+    data: { purchase: String(purchase._id), group: String(purchase.group) },
+    link: '/admin/purchases',
+  });
+  return purchase;
+}
+
+function evidenceEntry(file, meta = {}, actor = null) {
+  return {
+    url: file.secure_url || file.url,
+    publicId: file.public_id || '',
+    resourceType: file.resource_type || 'image',
+    originalName: file.originalname || file.originalName || 'Evidence',
+    documentType: meta.documentType || 'other',
+    note: meta.note || '',
+    description: meta.description || '',
+    uploadedBy: actor || undefined,
+    uploadedAt: new Date(),
+  };
+}
+
+function assertEvidenceAllowed(purchase) {
   if (!['confirmed', 'evidence_submitted'].includes(purchase.status)) {
     throw ApiError.badRequest('Evidence can only be uploaded for a confirmed purchase');
   }
-  const result = await uploadBuffer(file.buffer, {
-    folder: 'purchase-evidence',
-    resourceType: 'auto',
-    originalName: file.originalname,
-  });
-  purchase.evidence.push({
-    url: result.secure_url,
-    publicId: result.public_id,
-    resourceType: result.resource_type || 'image',
-    originalName: file.originalname,
-    note: note || '',
-  });
+}
+
+async function persistEvidence(purchase, files, meta, actor) {
+  assertEvidenceAllowed(purchase);
+  if (!files.length) throw ApiError.badRequest('Please choose at least one file to upload');
+  const from = purchase.status;
+  for (const file of files) {
+    const result = await uploadBuffer(file.buffer, {
+      folder: 'purchase-evidence',
+      resourceType: 'auto',
+      originalName: file.originalname,
+    });
+    purchase.evidence.push(evidenceEntry({ ...result, originalname: file.originalname }, meta, actor));
+  }
   purchase.status = 'evidence_submitted';
+  if (purchase.verification?.decision === 'requested_info' || purchase.verification?.decision === 'rejected') {
+    purchase.verification.decision = 'pending';
+  }
+  await recordHistory(purchase, {
+    action: 'evidence_submitted',
+    fromStatus: from,
+    toStatus: 'evidence_submitted',
+    actor,
+    actorRole: actor && String(actor) === String(purchase.buyer) ? 'buyer' : 'dealer',
+    note: `${files.length} document(s)${meta.description ? ` · ${meta.description}` : ''}`,
+  });
   await purchase.save();
   await notifyAdmins({
     type: 'purchase_status',
     title: 'Purchase evidence submitted',
-    message: 'A buyer submitted sale evidence awaiting verification.',
+    message: `${files.length} document(s) submitted for "${purchase.group?.title || 'a purchase'}", awaiting verification.`,
     data: { purchase: String(purchase._id) },
-    link: `/admin/purchases`,
+    link: '/admin/purchases',
   });
   await notify(purchase.buyer, {
     type: 'purchase_status',
@@ -125,50 +298,67 @@ async function addEvidence(purchase, file, note) {
   return purchase;
 }
 
-/** Admin moves a purchase through verification and, on success, raises a bill. */
-async function adminSetStatus(purchase, status, note, adminId) {
-  if (!['under_verification', 'verified'].includes(status)) {
-    throw ApiError.badRequest('Unsupported verification status');
-  }
-  if (purchase.status === 'cancelled') {
-    throw ApiError.badRequest('A cancelled purchase cannot be verified');
-  }
-  if (status === 'verified' && purchase.status === 'verified') {
-    throw ApiError.badRequest('This purchase is already verified');
-  }
-  purchase.status = status;
-  if (note) purchase.adminNote = note;
+/** Backward-compatible single-file entry point. */
+async function addEvidence(purchase, file, note, actor = null) {
+  return persistEvidence(purchase, file ? [file] : [], { note }, actor || purchase.buyer);
+}
 
-  if (status === 'verified') {
-    purchase.verifiedBy = adminId;
-    purchase.verifiedAt = new Date();
+/** Multi-document evidence submission with typed documents. */
+async function addEvidenceBatch(purchase, files, meta = {}, actor = null) {
+  return persistEvidence(purchase, files || [], meta, actor || purchase.buyer);
+}
+
+/** Supersede a mistakenly uploaded document — never hard-delete evidence. */
+async function removeEvidence(purchase, evidenceId, actor) {
+  if (['verified', 'under_verification', 'cancelled'].includes(purchase.status)) {
+    throw ApiError.badRequest('Evidence can no longer be superseded after review');
   }
+  const evidence = purchase.evidence.id(evidenceId);
+  if (!evidence) throw ApiError.notFound('Evidence not found');
+  if (evidence.status === 'superseded') throw ApiError.badRequest('This document is already superseded');
+  evidence.status = 'superseded';
+  const name = evidence.originalName;
+  if (!purchase.evidence.some((e) => e.status !== 'superseded')) purchase.status = 'confirmed';
+  await recordHistory(purchase, { action: 'evidence_superseded', fromStatus: purchase.status, toStatus: purchase.status, actor, actorRole: 'buyer', note: name });
   await purchase.save();
+  return purchase;
+}
 
-  if (status === 'verified') {
-    await Dealer.updateOne({ _id: purchase.dealer }, { $inc: { totalVerifiedSales: 1 } });
-    await generateBillForPurchase(purchase);
-    await checkCompletion(await Group.findById(purchase.group));
-    await notify(purchase.buyer, {
-      type: 'purchase_verified',
-      title: 'Purchase verified',
-      message: 'Your purchase was verified. Thank you for buying through Wishlist.',
-      data: { purchase: String(purchase._id) },
-      link: `/purchases/${purchase._id}`,
-      email: true,
-    });
-    const dealer = await Dealer.findById(purchase.dealer).populate('user', '_id').lean();
-    if (dealer?.user) {
-      await notify(dealer.user._id, {
-        type: 'purchase_verified',
-        title: 'Sale verified — invoice raised',
-        message: 'A sale was verified and a success-fee invoice was added to your billing.',
-        data: { purchase: String(purchase._id) },
-        link: `/dealer/billing`,
-        email: true,
-      });
-    }
-  } else {
+const TRANSITIONS = {
+  under_verification: ['evidence_submitted', 'under_verification'],
+  verified: ['evidence_submitted', 'under_verification'],
+};
+
+/** Admin verification. Strict guards; invoice + success fee raised atomically on approval. */
+async function adminSetStatus(purchase, status, note, adminId, ip = '') {
+  if (!TRANSITIONS[status]) throw ApiError.badRequest('Unsupported verification status');
+  if (purchase.status === 'cancelled') throw ApiError.badRequest('A cancelled purchase cannot be verified');
+  if (status === 'verified' && purchase.status === 'verified') throw ApiError.badRequest('This purchase is already verified');
+  if (!TRANSITIONS[status].includes(purchase.status)) {
+    throw ApiError.badRequest(`Cannot move from ${purchase.status} to ${status}`);
+  }
+  if (!purchase.evidence?.length) throw ApiError.badRequest('A purchase cannot be verified without submitted evidence');
+  if (!adminId) throw ApiError.forbidden('Only an authorized administrator can verify a purchase');
+
+  const from = purchase.status;
+  const isVerification = status === 'under_verification';
+  await recordVerification(purchase, {
+    action: isVerification ? 'verification_started' : 'evidence_approved',
+    fromStatus: from,
+    toStatus: status,
+    actor: adminId,
+    notes: note || '',
+  });
+
+  if (isVerification) {
+    purchase.status = 'under_verification';
+    purchase.verification.reviewer = adminId;
+    purchase.verification.startedAt = new Date();
+    purchase.verification.decision = 'under_verification';
+    if (note) purchase.verification.notes = String(note).slice(0, 2000);
+    await recordHistory(purchase, { action: 'verification_started', fromStatus: from, toStatus: status, actor: adminId, actorRole: 'admin', note });
+    await purchase.save();
+    await writeAudit({ actor: adminId, action: 'purchase.under_verification', purchase, note, ip, metadata: { fromStatus: from, toStatus: status } });
     await notify(purchase.buyer, {
       type: 'purchase_status',
       title: 'Verification in progress',
@@ -176,21 +366,119 @@ async function adminSetStatus(purchase, status, note, adminId) {
       data: { purchase: String(purchase._id) },
       link: `/purchases/${purchase._id}`,
     });
+    return purchase;
+  }
+
+  // Approval: all financial writes happen in one transaction when supported.
+  purchase.status = 'verified';
+  purchase.verifiedBy = adminId;
+  purchase.verifiedAt = new Date();
+  purchase.verification.reviewer = adminId;
+  purchase.verification.decidedAt = purchase.verifiedAt;
+  purchase.verification.decision = 'approved';
+  if (note) purchase.verification.notes = String(note).slice(0, 2000);
+  await recordHistory(purchase, { action: 'evidence_approved', fromStatus: from, toStatus: 'verified', actor: adminId, actorRole: 'admin', note });
+
+  const result = await withPurchaseTransaction(async (session) => {
+    await purchase.save(session ? { session } : {});
+    const invoice = await generateDealerInvoice(purchase, adminId, session);
+    await Dealer.updateOne({ _id: purchase.dealer }, { $inc: { totalVerifiedSales: 1 } }, session ? { session } : {});
+    await generateBillForPurchase(purchase);
+    if (invoice && !purchase.invoice) {
+      purchase.invoice = invoice._id;
+      await purchase.save(session ? { session } : {});
+    }
+    return invoice;
+  });
+  await checkCompletion(await Group.findById(purchase.group));
+
+  await writeAudit({ actor: adminId, action: 'purchase.verified', purchase, note, ip, metadata: { fromStatus: from, toStatus: 'verified', invoice: String(result?._id || '') } });
+  await notify(purchase.buyer, {
+    type: 'purchase_verified',
+    title: 'Purchase verified',
+    message: 'Your purchase was verified. Your dealer invoice is now available.',
+    data: { purchase: String(purchase._id) },
+    link: `/purchases/${purchase._id}`,
+    email: true,
+  });
+  const recipient = await dealerUser(purchase.dealer);
+  if (recipient) {
+    await notify(recipient, {
+      type: 'purchase_verified',
+      title: 'Sale verified — invoice raised',
+      message: 'A sale was verified and a dealer invoice was generated.',
+      data: { purchase: String(purchase._id) },
+      link: '/dealer/purchases',
+      email: true,
+    });
   }
   return purchase;
 }
 
-async function cancel(purchase, reason, actor) {
-  if (purchase.status === 'verified') {
-    throw ApiError.badRequest('A verified purchase cannot be cancelled');
+/** Evidence rejected: return to confirmed for resubmission; history is preserved. */
+async function requestEvidence(purchase, reason, adminId, ip = '') {
+  if (!['evidence_submitted', 'under_verification'].includes(purchase.status)) {
+    throw ApiError.badRequest('Additional evidence can only be requested for a submitted purchase');
   }
-  if (purchase.status === 'cancelled') {
-    throw ApiError.badRequest('This purchase is already cancelled');
+  const from = purchase.status;
+  purchase.status = 'confirmed';
+  purchase.verification.decision = 'requested_info';
+  purchase.verification.requestReason = String(reason).slice(0, 1000);
+  purchase.verification.reviewer = adminId;
+  purchase.verification.decidedAt = new Date();
+  purchase.verification.resubmissionCount = (purchase.verification.resubmissionCount || 0) + 1;
+  await recordVerification(purchase, { action: 'evidence_requested', fromStatus: from, toStatus: 'confirmed', actor: adminId, notes: reason });
+  await recordHistory(purchase, { action: 'evidence_requested', fromStatus: from, toStatus: 'confirmed', actor: adminId, actorRole: 'admin', note: reason });
+  await purchase.save();
+  await writeAudit({ actor: adminId, action: 'purchase.evidence_requested', purchase, note: reason, ip, metadata: { fromStatus: from, toStatus: 'confirmed' } });
+  await notify(purchase.buyer, {
+    type: 'purchase_status',
+    title: 'Additional evidence requested',
+    message: `An administrator requested more information: ${reason}`,
+    data: { purchase: String(purchase._id) },
+    link: `/purchases/${purchase._id}`,
+    email: true,
+  });
+  return purchase;
+}
+
+/** Hard rejection cancels the purchase with a mandatory reason; records are kept. */
+async function rejectEvidence(purchase, reason, adminId, ip = '') {
+  if (!['evidence_submitted', 'under_verification', 'confirmed'].includes(purchase.status)) {
+    throw ApiError.badRequest('This purchase cannot be rejected in its current state');
   }
+  const from = purchase.status;
+  purchase.status = 'cancelled';
+  purchase.cancelReason = String(reason).slice(0, 500);
+  purchase.cancelledAt = new Date();
+  purchase.verification.decision = 'rejected';
+  purchase.verification.reviewer = adminId;
+  purchase.verification.decidedAt = new Date();
+  await recordVerification(purchase, { action: 'evidence_rejected', fromStatus: from, toStatus: 'cancelled', actor: adminId, notes: reason });
+  await recordHistory(purchase, { action: 'evidence_rejected', fromStatus: from, toStatus: 'cancelled', actor: adminId, actorRole: 'admin', note: reason });
+  await purchase.save();
+  await writeAudit({ actor: adminId, action: 'purchase.evidence_rejected', purchase, note: reason, ip, metadata: { fromStatus: from, toStatus: 'cancelled' } });
+  await notify(purchase.buyer, {
+    type: 'purchase_status',
+    title: 'Purchase evidence rejected',
+    message: `Your evidence was rejected. Reason: ${reason}`,
+    data: { purchase: String(purchase._id) },
+    link: `/purchases/${purchase._id}`,
+    email: true,
+  });
+  return purchase;
+}
+
+async function cancel(purchase, reason, actor, ip = '') {
+  if (purchase.status === 'verified') throw ApiError.badRequest('A verified purchase cannot be cancelled');
+  if (purchase.status === 'cancelled') throw ApiError.badRequest('This purchase is already cancelled');
+  const from = purchase.status;
   purchase.status = 'cancelled';
   purchase.cancelReason = reason;
   purchase.cancelledAt = new Date();
+  await recordHistory(purchase, { action: 'purchase_cancelled', fromStatus: from, toStatus: 'cancelled', actor: actor?._id, actorRole: actor?.role || 'system', note: reason });
   await purchase.save();
+  if (actor?.role === 'admin') await writeAudit({ actor: actor._id, action: 'purchase.cancelled', purchase, note: reason, ip, metadata: { fromStatus: from, toStatus: 'cancelled' } });
   await notify(purchase.buyer, {
     type: 'purchase_status',
     title: 'Purchase cancelled',
@@ -201,4 +489,144 @@ async function cancel(purchase, reason, actor) {
   return purchase;
 }
 
-module.exports = { initiate, dealerConfirm, addEvidence, adminSetStatus, cancel, notifyAdmins };
+/** Groups whose deal is selected and still within the purchase window. */
+async function eligibleGroups() {
+  const now = new Date();
+  const groups = await Group.find({
+    isDeleted: { $ne: true },
+    status: 'deal_selected',
+    selectedOffer: { $ne: null },
+    $or: [{ purchaseDeadline: { $gt: now } }, { purchaseDeadline: { $exists: false } }, { purchaseDeadline: null }],
+  })
+    .select('title status city state vehicle selectedOffer purchaseDeadline memberCount targetSize')
+    .populate({ path: 'vehicle', populate: { path: 'manufacturer', select: 'name' } })
+    .populate({
+      path: 'selectedOffer',
+      select: 'finalPrice currency deliveryDays estimatedDeliveryTimeframe availability status dealer revisionCount expiresAt',
+      populate: { path: 'dealer', select: 'businessName verificationStatus', populate: { path: 'user', select: 'name email' } },
+    })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const rows = [];
+  for (const group of groups) {
+    if (!group.selectedOffer) continue;
+    const members = await GroupMember.find({ group: group._id, status: 'active' }).populate({ path: 'user', select: 'name email' }).lean();
+    for (const member of members) {
+      const existing = await Purchase.exists({ group: group._id, buyer: member.user?._id });
+      rows.push({
+        group: group._id,
+        groupTitle: group.title,
+        vehicle: group.vehicle,
+        offer: group.selectedOffer._id,
+        offerRevision: (group.selectedOffer.revisionCount || 0) + 1,
+        finalPrice: group.selectedOffer.finalPrice,
+        currency: group.selectedOffer.currency || 'INR',
+        deliveryDays: group.selectedOffer.deliveryDays,
+        estimatedDeliveryTimeframe: group.selectedOffer.estimatedDeliveryTimeframe || '',
+        availability: group.selectedOffer.availability || 'unspecified',
+        dealer: group.selectedOffer.dealer,
+        purchaseDeadline: group.purchaseDeadline,
+        buyer: member.user?._id || null,
+        buyerName: member.user?.name || '',
+        buyerEmail: member.user?.email || '',
+        alreadyPurchased: Boolean(existing),
+      });
+    }
+  }
+  return rows;
+}
+
+async function overview() {
+  await require('./offer.service').expireOffers();
+  const [total, counts, verifiedValue] = await Promise.all([
+    Purchase.countDocuments({}),
+    Purchase.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Purchase.aggregate([{ $match: { status: 'verified' } }, { $group: { _id: null, value: { $sum: '$totalAmount' } } }]),
+  ]);
+  const byStatus = {};
+  for (const row of counts) byStatus[row._id] = row.count;
+  return {
+    total,
+    initiated: byStatus.initiated || 0,
+    pending_dealer_confirmation: byStatus.pending_dealer_confirmation || 0,
+    confirmed: byStatus.confirmed || 0,
+    evidence_submitted: byStatus.evidence_submitted || 0,
+    under_verification: byStatus.under_verification || 0,
+    verified: byStatus.verified || 0,
+    cancelled: byStatus.cancelled || 0,
+    totalVerifiedValue: verifiedValue[0]?.value || 0,
+  };
+}
+
+async function adminList(q = {}) {
+  const filter = {};
+  if (q.status) filter.status = q.status;
+  if (hasValue(q.from) || hasValue(q.to)) {
+    filter.createdAt = {};
+    if (hasValue(q.from)) filter.createdAt.$gte = new Date(q.from);
+    if (hasValue(q.to)) filter.createdAt.$lte = new Date(q.to);
+  }
+  if (q.search && String(q.search).trim()) {
+    const term = String(q.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(term, 'i');
+    const [groups, dealers, buyers] = await Promise.all([
+      Group.find({ title: rx }).distinct('_id'),
+      Dealer.find({ businessName: rx }).distinct('_id'),
+      User.find({ name: rx }).distinct('_id'),
+    ]);
+    const or = [
+      { $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: term, options: 'i' } } },
+      { group: { $in: groups } },
+      { dealer: { $in: dealers } },
+      { buyer: { $in: buyers } },
+    ];
+    if (mongoose.Types.ObjectId.isValid(String(q.search))) or.push({ _id: String(q.search) });
+    filter.$or = or;
+  }
+
+  const page = Number(q.page) || 1;
+  const limit = Number(q.limit) || 10;
+  const sortField = ['createdAt', 'totalAmount', 'status'].includes(q.sort) ? q.sort : 'createdAt';
+  const direction = q.order === 'asc' ? 1 : -1;
+  const [items, total] = await Promise.all([
+    Purchase.find(filter)
+      .populate(PURCHASE_POPULATE)
+      .sort({ [sortField]: direction, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Purchase.countDocuments(filter),
+  ]);
+  return { items, page, limit, total };
+}
+
+async function getDetails(id) {
+  const purchase = await Purchase.findById(id).populate(PURCHASE_POPULATE).lean();
+  if (!purchase) return null;
+  const invoice = purchase.invoice || (await require('./invoice.service').getInvoiceForPurchase(purchase._id));
+  const activity = [
+    ...(purchase.history || []).map((e) => ({ ...e, source: 'lifecycle' })),
+    ...(purchase.verificationHistory || []).map((e) => ({ ...e, source: 'verification' })),
+  ].sort((a, b) => new Date(a.at) - new Date(b.at));
+  return { ...purchase, invoice: invoice || null, activity };
+}
+
+module.exports = {
+  initiate,
+  adminInitiate,
+  dealerConfirm,
+  dealerDecline,
+  addEvidence,
+  addEvidenceBatch,
+  removeEvidence,
+  adminSetStatus,
+  requestEvidence,
+  rejectEvidence,
+  cancel,
+  eligibleGroups,
+  overview,
+  adminList,
+  getDetails,
+  notifyAdmins,
+};
