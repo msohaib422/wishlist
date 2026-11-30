@@ -117,7 +117,7 @@ const withdraw = asyncHandler(async (req, res) => {
   return ok(res, { offer: offer.toObject() }, 'Quotation withdrawn');
 });
 
-async function compareAdminQuotations(req, res) {
+const compareAdminQuotations = asyncHandler(async (req, res) => {
   const idsRaw = (req.query.offerIds || req.query.ids || '').toString().split(',').map((s) => s.trim()).filter(Boolean);
   const groupId = req.query.groupId ? String(req.query.groupId) : null;
   if (idsRaw.length < 2) throw ApiError.badRequest('Select at least two quotations to compare');
@@ -157,6 +157,6 @@ async function compareAdminQuotations(req, res) {
       note: 'Comparison is read-only. The cheapest quotation is not automatically labelled best; delivery, mandatory charges, warranty, after-sales, validity and conditions must be considered.',
     },
   });
-}
+});
 
 module.exports = { list, overview, analytics, get, revisions, compareRevisions, activity, flag, resolveFlag, withdraw, compareAdminQuotations };

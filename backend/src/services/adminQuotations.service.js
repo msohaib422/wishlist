@@ -294,8 +294,12 @@ async function analytics(q = {}) {
 
   const groups = new Set(offers.map((o) => String(o.group)));
   const dealers = new Set(offers.map((o) => String(o.dealer)));
-  const prices = offers.map((o) => Number(o.finalPrice)).filter(Number.isFinite);
-  const discounts = offers.map((o) => Number(o.discount || 0)).filter(Number.isFinite);
+  // Never average monetary values across incompatible currencies.
+  const currencies = [...new Set(offers.map((o) => o.currency || 'INR'))];
+  const singleCurrency = currencies.length === 1 ? currencies[0] : null;
+  const pricedOffers = singleCurrency ? offers : [];
+  const prices = pricedOffers.map((o) => Number(o.finalPrice)).filter(Number.isFinite);
+  const discounts = pricedOffers.map((o) => Number(o.discount || 0)).filter(Number.isFinite);
   const deliveries = offers.map((o) => Number(o.deliveryDays)).filter(Number.isFinite);
   const selected = byStatus.selected || 0;
   const expired = byStatus.expired || 0;
@@ -303,6 +307,17 @@ async function analytics(q = {}) {
 
   const dealerCounts = {};
   for (const o of offers) dealerCounts[String(o.dealer)] = (dealerCounts[String(o.dealer)] || 0) + 1;
+
+  // Determine how many distinct vehicles these quotations cover so the UI can
+  // warn that cross-vehicle price averages are not a normalized valuation.
+  let vehicleCount = 0;
+  if (groups.size) {
+    const groupRows = await Group.find({ _id: { $in: [...groups].map((id) => new mongoose.Types.ObjectId(String(id))) } }).select('vehicle').lean();
+    vehicleCount = new Set(groupRows.map((g) => String(g.vehicle)).filter(Boolean)).size;
+  }
+  const notes = ['Counts use actual quotation records; revisions are not counted as independent quotations.'];
+  if (currencies.length > 1) notes.push(`Monetary averages are withheld: ${currencies.length} currencies are present and no conversion is applied.`);
+  if (vehicleCount > 1) notes.push(`Averages span ${vehicleCount} different vehicles; they are not a normalized market valuation.`);
 
   return {
     totalQuotationsSubmitted: total,
@@ -317,9 +332,10 @@ async function analytics(q = {}) {
     withdrawnRate: total ? withdrawn / total : 0,
     byStatus,
     dealerActivity: Object.entries(dealerCounts).map(([dealer, count]) => ({ dealer, count })).sort((a, b) => b.count - a.count),
-    currency: 'INR',
-    // honest scope note: prices across different vehicle variants are grouped here, not a market valuation
-    note: 'Averages are computed across matching quotations; prices for different vehicles/variants are not a normalized market valuation.',
+    currency: singleCurrency,
+    currencies,
+    vehicleCount,
+    note: notes.join(' '),
   };
 }
 

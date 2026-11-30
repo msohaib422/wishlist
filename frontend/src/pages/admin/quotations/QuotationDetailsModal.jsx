@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Car, Crown, ShieldCheck, ExternalLink, MapPin, Clock, FileText, ReceiptText, History, Activity, AlertTriangle, Building2, Users } from 'lucide-react'
+import { Car, Crown, ShieldCheck, ExternalLink, MapPin, Clock, FileText, ReceiptText, History, Activity, AlertTriangle, CheckCircle2, Building2, Users } from 'lucide-react'
 import api from '../../../lib/api'
 import { Modal } from '../../../components/ui/Modal'
 import { Tabs, SectionTitle } from '../../../components/ui/Misc'
@@ -156,7 +156,7 @@ function RevisionView({ revisions, offerId }) {
   )
 }
 
-export default function QuotationDetailsModal({ open, onOpenChange, offerId, onFlag, onWithdraw, initialTab = 'overview' }) {
+export default function QuotationDetailsModal({ open, onOpenChange, offerId, onFlag, onWithdraw, onResolveFlag, initialTab = 'overview' }) {
   const navigate = useNavigate()
   const [tab, setTab] = useState(initialTab)
   const { data, isLoading, isError, refetch } = useQuery({
@@ -220,6 +220,12 @@ export default function QuotationDetailsModal({ open, onOpenChange, offerId, onF
               <p className="font-bold text-ink">Flagged for review · {offer.adminFlag.category}</p>
               <p className="mt-1">{offer.adminFlag.reason}</p>
               <p className="mt-1 text-muted">Flagged {formatDateTime(offer.adminFlag.flaggedAt)} · flag does not change quotation status.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button type="button" onClick={() => onResolveFlag?.(offer)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Resolve flag
+                </button>
+                {has(offer.adminFlag.resolutionNotes) && <span className="text-[11px] text-muted">Previous resolution: {offer.adminFlag.resolutionNotes}</span>}
+              </div>
             </div>
           )}
 

@@ -88,6 +88,25 @@ function FlagDialog({ open, onOpenChange, quotation, onDone }) {
   )
 }
 
+function ResolveFlagDialog({ open, onOpenChange, quotation, onDone }) {
+  const [resolutionNotes, setResolutionNotes] = useState('')
+  const m = useMutation({
+    mutationFn: () => api.post(`/admin/offers/${quotation._id}/flag/resolve`, { resolutionNotes }),
+    onSuccess: () => { toast.success('Flag resolved'); onDone?.(); onOpenChange(false); setResolutionNotes('') },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not resolve flag'),
+  })
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} title="Resolve flag" description="Resolution is recorded in the audit history. Quotation status is unchanged." size="sm"
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button disabled={resolutionNotes.trim().length < 1 || m.isPending} loading={m.isPending} onClick={() => m.mutate()}>Resolve flag</Button></>}>
+      <div className="space-y-3">
+        <p className="text-xs text-ink-soft">Flagged: <span className="font-semibold">{quotation.adminFlag?.category || '—'}</span>{quotation.adminFlag?.reason ? ` · ${quotation.adminFlag.reason}` : ''}</p>
+        <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-soft">Resolution notes (required)</span><textarea value={resolutionNotes} onChange={(e) => setResolutionNotes(e.target.value)} rows={3} placeholder="What did the review conclude?" className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent" /></label>
+        <p className="text-[11px] text-muted">Administrator identity and timestamp are recorded. The flag is cleared from active review but the quotation and its history remain.</p>
+      </div>
+    </Modal>
+  )
+}
+
 function WithdrawDialog({ open, onOpenChange, quotation, onDone }) {
   const [reason, setReason] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -116,7 +135,11 @@ function ComparisonModal({ open, onOpenChange, groupId, selected, offers }) {
     enabled: open && selected.length >= 2,
   })
   const c = data?.data
-  const fields = ['dealer', 'finalPrice', 'discount', 'deliveryDays', 'onRoadPrice', 'totalPayable', 'warranty', 'freeServices', 'expiresAt', 'priceType', 'availability', 'financingAvailability', 'termsAndConditions']
+  const fields = [
+    'dealer', 'dealerVerification', 'finalPrice', 'discount', 'deliveryDays', 'onRoadPrice', 'totalPayable',
+    'paymentTerms', 'bookingAmount', 'warranty', 'servicePackage', 'freeServices', 'roadsideAssistance',
+    'expiresAt', 'priceType', 'availability', 'financingAvailability', 'cancellationConditions', 'termsAndConditions',
+  ]
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Quotation comparison" description={`${selected.length} quotations · read-only`} size="xl" dismissible>
       {isLoading ? <SkeletonTable rows={4} /> : isError ? <ErrorState message="Could not compare quotations." /> : !c ? <EmptyState title="Select at least two quotations" /> : (
@@ -129,7 +152,7 @@ function ComparisonModal({ open, onOpenChange, groupId, selected, offers }) {
                 <thead><tr className="border-b border-line bg-canvas/70"><th className="px-3 py-2 font-bold text-muted">Field</th>{c.offers.map((o) => <th key={o._id} className="px-3 py-2 font-bold text-ink">{o.dealer?.businessName || 'Dealer'}</th>)}</tr></thead>
                 <tbody className="divide-y divide-line">
                   {fields.map((f) => {
-                    const vals = c.offers.map((o) => (f === 'dealer' ? o.dealer?.businessName : o[f]))
+                    const vals = c.offers.map((o) => (f === 'dealer' ? o.dealer?.businessName : f === 'dealerVerification' ? o.dealer?.verificationStatus : o[f]))
                     const differ = new Set(vals.map((v) => JSON.stringify(v ?? null))).size > 1
                     return <tr key={f} className={differ ? 'bg-accent/5' : ''}><td className="px-3 py-2 font-semibold text-ink">{titleCase(f)}</td>{vals.map((v, i) => <td key={i} className="px-3 py-2 text-ink-soft">{v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('en-IN') : String(v)}</td>)}</tr>
                   })}
@@ -153,10 +176,12 @@ export default function AdminOffersPage() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState({ ...EMPTY_FILTERS })
   const [showFilters, setShowFilters] = useState(false)
+  const [analyticsRange, setAnalyticsRange] = useState({ from: '', to: '' })
 
   const [viewingId, setViewingId] = useState(null)
   const [detailTab, setDetailTab] = useState('overview')
   const [flagging, setFlagging] = useState(null)
+  const [resolving, setResolving] = useState(null)
   const [withdrawing, setWithdrawing] = useState(null)
 
   const [selected, setSelected] = useState([])
@@ -180,7 +205,13 @@ export default function AdminOffersPage() {
     placeholderData: (p) => p,
   })
   const { data: overviewData } = useQuery({ queryKey: ['admin-offers-overview'], queryFn: () => api.get('/admin/offers/overview') })
-  const { data: analyticsData } = useQuery({ queryKey: ['admin-offers-analytics'], queryFn: () => api.get('/admin/offers/analytics') })
+  const analyticsQuery = useMemo(() => {
+    const qs = new URLSearchParams()
+    if (analyticsRange.from) qs.set('from', analyticsRange.from)
+    if (analyticsRange.to) qs.set('to', analyticsRange.to)
+    return qs.toString()
+  }, [analyticsRange])
+  const { data: analyticsData } = useQuery({ queryKey: ['admin-offers-analytics', analyticsQuery], queryFn: () => api.get(`/admin/offers/analytics${analyticsQuery ? `?${analyticsQuery}` : ''}`) })
 
   const offers = data?.data || []
   const meta = data?.meta || null
@@ -360,7 +391,14 @@ export default function AdminOffersPage() {
 
       {/* analytics */}
       <section className="mt-8 rounded-2xl border border-line bg-surface p-5">
-        <div className="mb-4 flex items-center gap-2"><BarChart3 className="h-5 w-5 text-muted" /><h2 className="text-base font-bold text-ink">Quotation analytics</h2></div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2"><BarChart3 className="h-5 w-5 text-muted" /><h2 className="text-base font-bold text-ink">Quotation analytics</h2></div>
+          <div className="flex flex-wrap items-end gap-2">
+            <Input label="From" type="date" value={analyticsRange.from} onChange={(e) => setAnalyticsRange((r) => ({ ...r, from: e.target.value }))} />
+            <Input label="To" type="date" value={analyticsRange.to} onChange={(e) => setAnalyticsRange((r) => ({ ...r, to: e.target.value }))} />
+            {(analyticsRange.from || analyticsRange.to) && <button type="button" onClick={() => setAnalyticsRange({ from: '', to: '' })} className="h-10 rounded-xl border border-line px-3 text-xs font-semibold text-muted hover:text-ink">Clear dates</button>}
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <Stat label="Submitted" value={analytics.totalQuotationsSubmitted ?? 0} />
           <Stat label="Revisions" value={analytics.totalRevisions ?? 0} />
@@ -375,8 +413,9 @@ export default function AdminOffersPage() {
       </section>
 
       {/* dialogs */}
-      <QuotationDetailsModal open={Boolean(viewingId)} onOpenChange={(v) => !v && setViewingId(null)} offerId={viewingId} initialTab={detailTab} onFlag={(o) => setFlagging(o)} onWithdraw={(o) => setWithdrawing(o)} />
+      <QuotationDetailsModal open={Boolean(viewingId)} onOpenChange={(v) => !v && setViewingId(null)} offerId={viewingId} initialTab={detailTab} onFlag={(o) => setFlagging(o)} onResolveFlag={(o) => setResolving(o)} onWithdraw={(o) => setWithdrawing(o)} />
       <FlagDialog open={Boolean(flagging)} onOpenChange={(v) => !v && setFlagging(null)} quotation={flagging || {}} onDone={invalidate} />
+      <ResolveFlagDialog open={Boolean(resolving)} onOpenChange={(v) => !v && setResolving(null)} quotation={resolving || {}} onDone={invalidate} />
       <WithdrawDialog open={Boolean(withdrawing)} onOpenChange={(v) => !v && setWithdrawing(null)} quotation={withdrawing || {}} onDone={invalidate} />
       <ComparisonModal open={comparing} onOpenChange={setComparing} groupId={comparisonGroupId} selected={selected} offers={selectedOffers} />
     </div>

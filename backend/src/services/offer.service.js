@@ -92,35 +92,44 @@ async function submitOffer({ group, dealer, user, data }) {
 
 /** Append a new immutable revision and update the live offer in one call. */
 async function reviseOffer({ offer, group, user, data }) {
-  const nextRevision = (offer.revisionCount || 0) + 1;
+  // revisionCount is the number of *revisions after the initial submission*
+  // (0 for the initial offer), while revisionNumber is 1-based. The initial
+  // snapshot is therefore v1, the first revise is v2, etc. Deriving the next
+  // number from the highest existing snapshot keeps numbering contiguous even
+  // for legacy records written before this was enforced by the unique index.
+  const previousCount = offer.revisionCount || 0;
+  const lastRevision = await OfferRevision.findOne({ offer: offer._id }).sort({ revisionNumber: -1 }).lean();
+  const nextRevisionNumber = Math.max(previousCount + 1, (lastRevision?.revisionNumber || 0) + 1);
   const validityDays = Number(data.validityDays) || offer.validityDays || 7;
   offer.set({
     ...data,
     expiresAt: new Date(Date.now() + validityDays * 24 * 60 * 60 * 1000),
-    revisionCount: nextRevision,
+    revisionCount: previousCount + 1,
     status: 'active',
   });
-  await offer.save();
+  // Persist the immutable snapshot first so a failed history write can never
+  // leave the live offer pointing at a revision that does not exist.
   await OfferRevision.create({
     offer: offer._id,
-    revisionNumber: nextRevision,
+    revisionNumber: nextRevisionNumber,
     isInitial: false,
     snapshot: buildSnapshot(offer),
     changeReason: data.changeReason || '',
     submittedBy: user._id,
   });
+  await offer.save();
   await notifyMany(await activeMemberIds(group._id), {
     type: 'offer_revised',
     title: 'A quotation was revised',
     message: `A dealer updated their quotation for "${group.title}".`,
-    data: { group: String(group._id), offer: String(offer._id), revision: nextRevision },
+    data: { group: String(group._id), offer: String(offer._id), revision: nextRevisionNumber },
     link: `/groups/${group._id}/offers`,
   });
   await notifyAdmins({
     type: 'offer_revised',
     title: 'Quotation revision submitted',
-    message: `A dealer updated their quotation for "${group.title}" (v${nextRevision}).`,
-    data: { group: String(group._id), offer: String(offer._id), revision: nextRevision },
+    message: `A dealer updated their quotation for "${group.title}" (v${nextRevisionNumber}).`,
+    data: { group: String(group._id), offer: String(offer._id), revision: nextRevisionNumber },
     link: '/admin/offers',
   });
   return offer;

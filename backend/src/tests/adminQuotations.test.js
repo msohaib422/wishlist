@@ -24,8 +24,7 @@ beforeEach(async () => {
 
 describe('Admin quotations oversight', () => {
   it('lists canonical offers + filters + search (no revision inflation)', async () => {
-    const __rev = await as(dealer).patch(`/api/offers/${offerId}/revise`).send({ pricePerUnit: 2000000, discount: 150000, finalPrice: 1850000, deliveryDays: 10, validityDays: 7, changeReason: 'Better price' });
-    console.log('REVSTATUS',__rev.status,JSON.stringify(__rev.body).slice(0,400));
+    await as(dealer).patch(`/api/offers/${offerId}/revise`).send({ pricePerUnit: 2000000, discount: 150000, finalPrice: 1850000, deliveryDays: 10, validityDays: 7, changeReason: 'Better price' });
     const list = await as(admin).get('/api/admin/offers?limit=10');
     expect(list.status).toBe(200);
     expect(list.body.meta.total).toBe(1);
@@ -82,6 +81,26 @@ describe('Admin quotations oversight', () => {
     expect(await OfferRevision.countDocuments({ offer: offerId })).toBe(1); // history preserved
     expect(await DealerOffer.findById(offerId)).toBeTruthy(); // not hard-deleted
     // no arbitrary restore / status
+  });
+
+  it('preserves every sequential revision without numbering collisions', async () => {
+    await as(dealer).patch(`/api/offers/${offerId}/revise`).send({ pricePerUnit: 2000000, discount: 150000, finalPrice: 1850000, deliveryDays: 10, validityDays: 7, changeReason: 'Second version' });
+    await as(dealer).patch(`/api/offers/${offerId}/revise`).send({ pricePerUnit: 2000000, discount: 200000, finalPrice: 1800000, deliveryDays: 8, validityDays: 7, changeReason: 'Third version' });
+    const revisions = await OfferRevision.find({ offer: offerId }).sort({ revisionNumber: 1 }).lean();
+    expect(revisions.map((r) => r.revisionNumber)).toEqual([1, 2, 3]);
+    expect(revisions.map((r) => r.snapshot.finalPrice)).toEqual([1900000, 1850000, 1800000]);
+    const details = await as(admin).get(`/api/admin/offers/${offerId}`);
+    expect(details.body.data.offer.currentRevision).toBe(3);
+    expect(details.body.data.revisions.length).toBe(3);
+  });
+
+  it('analytics supports date filtering on actual records', async () => {
+    const all = await as(admin).get('/api/admin/offers/analytics');
+    expect(all.body.data.analytics.totalQuotationsSubmitted).toBe(1);
+    const tomorrow = new Date(Date.now() + 86400000).toISOString();
+    const none = await as(admin).get(`/api/admin/offers/analytics?from=${encodeURIComponent(tomorrow)}`);
+    expect(none.status).toBe(200);
+    expect(none.body.data.analytics.totalQuotationsSubmitted).toBe(0);
   });
 
   it('comparison is read-only + warns; requires >=2; admin authorization', async () => {
