@@ -280,7 +280,33 @@ const settingsUpdateSchema = z.object({
   ).min(1),
 });
 const billingStatusSchema = z.object({ status: z.enum(['pending', 'paid', 'cancelled']) });
-const adminCancelSchema = z.object({ reason: z.string().trim().min(3).max(500) });
+const adminCancelSchema = z.object({ reason: z.string().trim().min(3, 'A cancellation reason of at least 3 characters is required').max(500) });
+
+/* --------------------- admin group management --------------------- */
+const { GROUP_STATUS } = require('../models/Group');
+const { canonicalStatus } = require('./groupStatus');
+const adminGroupQuerySchema = z.object({
+  ...pagination,
+  status: z.preprocess((v) => {
+    if (v === '' || v === null || v === undefined) return undefined;
+    return canonicalStatus(v);
+  }, z.enum(GROUP_STATUS).optional()),
+  search: z.string().trim().max(120).optional(),
+});
+const adminGroupUpdateSchema = z
+  .object({
+    title: z.string().trim().min(6, 'Title must be at least 6 characters').max(140).optional(),
+    description: z.string().trim().max(1200).optional(),
+    city: z.string().trim().max(80).optional(),
+    state: z.string().trim().max(80).optional(),
+    joinDeadline: z.coerce.date().optional(),
+    expectedPurchaseTimeframe: z.string().trim().max(200).optional(),
+    targetSize: z.coerce.number().int().min(5, 'Target membership must be at least 5').max(50).optional(),
+    minMembers: z.coerce.number().int().min(1, 'Minimum membership must be at least 1').max(50).optional(),
+    maxCapacity: z.coerce.number().int().min(1, 'Maximum capacity must be at least 1').max(50).optional(),
+    additionalRequirements: z.string().trim().max(1200).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'No editable fields provided' });
 
 module.exports = {
   objectId,
@@ -324,4 +350,6 @@ module.exports = {
   settingsUpdateSchema,
   billingStatusSchema,
   adminCancelSchema,
+  adminGroupQuerySchema,
+  adminGroupUpdateSchema,
 };

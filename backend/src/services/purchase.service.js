@@ -16,6 +16,9 @@ async function notifyAdmins(payload) {
 
 /** Buyer initiates an individual purchase against the group's selected offer. */
 async function initiate({ group, offer, buyer, note = '' }) {
+  if (group.isDeleted) {
+    throw ApiError.badRequest('This group is no longer active');
+  }
   if (group.status !== 'deal_selected') {
     throw ApiError.badRequest('Purchases can only be started after a deal is selected');
   }

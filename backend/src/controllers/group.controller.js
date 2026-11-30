@@ -58,7 +58,7 @@ const create = asyncHandler(async (req, res) => {
 
 const list = asyncHandler(async (req, res) => {
   const q = req.query || {};
-  const filter = {};
+  const filter = { isDeleted: { $ne: true } };
   if (q.status) filter.status = q.status;
   else filter.status = { $in: ['forming', 'locked', 'voting', 'deal_selected'] };
   if (q.vehicle) filter.vehicle = q.vehicle;
@@ -99,13 +99,14 @@ const myGroups = asyncHandler(async (req, res) => {
   const ids = memberships.map((m) => m.group);
   const groupFilter = { _id: { $in: ids } };
   if (q.status) groupFilter.status = q.status;
+  groupFilter.isDeleted = { $ne: true };
   const groups = await Group.find(groupFilter).populate(GROUP_POPULATE).sort({ createdAt: -1 }).lean();
   const items = await Promise.all(groups.map((g) => enrich(g, req.user)));
   return ok(res, { items });
 });
 
 const getById = asyncHandler(async (req, res) => {
-  const group = await Group.findById(req.params.id).populate(GROUP_POPULATE);
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).populate(GROUP_POPULATE);
   if (!group) throw ApiError.notFound('Group not found');
   const data = await enrich(group, req.user || null);
   const members = await GroupMember.find({ group: group._id, status: 'active' })
@@ -134,7 +135,7 @@ const getById = asyncHandler(async (req, res) => {
 });
 
 const join = asyncHandler(async (req, res) => {
-  const group = await Group.findById(req.params.id);
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
   if (!group) throw ApiError.notFound('Group not found');
   if (group.status !== 'forming') throw ApiError.badRequest('This group is no longer accepting members');
   if (group.joinDeadline.getTime() <= Date.now()) throw ApiError.badRequest('The joining deadline has passed');
@@ -202,8 +203,12 @@ const listMessages = asyncHandler(async (req, res) => {
   return ok(res, { messages });
 });
 
+const TERMINAL_STATUS = ['completed', 'cancelled', 'no_deal', 'expired'];
 const postMessage = asyncHandler(async (req, res) => {
   const { text, type } = req.body;
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).select('status').lean();
+  if (!group) throw ApiError.notFound('Group not found');
+  if (TERMINAL_STATUS.includes(group.status)) throw ApiError.badRequest('This group is closed; no further participation is allowed');
   if (!(await isActiveMember(req.params.id, req.user._id))) {
     throw ApiError.forbidden('Only active group members can post');
   }

@@ -213,6 +213,7 @@ async function advanceGroup(group) {
 async function runLifecycle() {
   const now = new Date();
   const groups = await Group.find({
+    isDeleted: { $ne: true },
     $or: [
       { status: 'forming', joinDeadline: { $lte: now } },
       { status: 'locked', quoteDeadline: { $lte: now } },

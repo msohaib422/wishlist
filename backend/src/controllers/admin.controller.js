@@ -11,7 +11,13 @@ const { getSettings, setSettings } = require('../services/settings.service');
 const { adminOverview } = require('../services/analytics.service');
 const { runLifecycle } = require('../services/group.service');
 const { markBillStatus } = require('../services/billing.service');
-const { notify } = require('../services/notification.service');
+const { notify, notifyMany } = require('../services/notification.service');
+const { activeMemberIds } = require('../services/voting.service');
+const Purchase = require('../models/Purchase');
+const GroupMember = require('../models/GroupMember');
+const GroupMessage = require('../models/GroupMessage');
+const adminGroups = require('../services/adminGroups.service');
+const { groupStatuses, isTerminal } = require('../utils/groupStatus');
 
 const overview = asyncHandler(async (req, res) => ok(res, { overview: await adminOverview() }));
 
@@ -232,35 +238,322 @@ const deleteUser = asyncHandler(async (req, res) => {
 
 const listGroups = asyncHandler(async (req, res) => {
   const q = req.query || {};
-  const filter = {};
-  if (q.status) filter.status = q.status;
   const page = q.page || 1;
   const limit = q.limit || 12;
+  const filter = await adminGroups.buildAdminGroupFilter({ status: q.status, search: q.search });
+
   const [items, total] = await Promise.all([
     Group.find(filter)
-      .populate('vehicle', 'model variant year')
-      .populate('createdBy', 'name email')
+      .populate(adminGroups.GROUP_POPULATE)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
     Group.countDocuments(filter),
   ]);
-  return paginated(res, { items, page, limit, total });
+
+  const ids = items.map((g) => g._id);
+  const [activeCounts, totalCounts] = await Promise.all([
+    adminGroups.activeMemberCounts(ids),
+    adminGroups.totalMemberCounts(ids),
+  ]);
+
+  const enriched = items.map((g) => {
+    const activeMemberCount = activeCounts.get(String(g._id)) ?? 0;
+    return {
+      ...g,
+      // accurate member information computed from GroupMember records
+      actualMemberCount: activeMemberCount,
+      activeMemberCount,
+      totalMemberCount: totalCounts.get(String(g._id)) ?? 0,
+      // stored field kept for reference; display uses activeMemberCount
+      storedMemberCount: g.memberCount ?? 0,
+      memberCount: activeMemberCount,
+      progressPercent: g.targetSize ? Math.min(100, Math.round((activeMemberCount / g.targetSize) * 100)) : 0,
+      minimumMembers: g.minMembers ?? g.targetSize,
+      targetMembers: g.targetSize,
+      maxCapacity: g.maxCapacity ?? g.targetSize,
+      statusTerminal: isTerminal(g.status),
+      editable: adminGroups.editableFields(g, activeMemberCount),
+    };
+  });
+
+  return paginated(res, { items: enriched, page, limit, total });
+});
+
+const listGroupStatuses = asyncHandler(async (_req, res) => ok(res, { statuses: groupStatuses() }));
+
+const getGroup = asyncHandler(async (req, res) => {
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
+    .populate(adminGroups.GROUP_POPULATE)
+    .lean();
+  if (!group) throw ApiError.notFound('Group not found');
+
+  const { members, overview, activeMemberCount } = await adminGroups.listMembers(group._id, group.createdBy?._id || group.createdBy);
+  const storedActive = group.memberCount ?? 0;
+  const counts = await adminGroups.associatedRecordCounts(group._id);
+
+  return ok(res, {
+    group: {
+      ...group,
+      actualMemberCount: activeMemberCount,
+      activeMemberCount,
+      memberCount: activeMemberCount,
+      storedMemberCount: storedActive,
+      progressPercent: group.targetSize ? Math.min(100, Math.round((activeMemberCount / group.targetSize) * 100)) : 0,
+      minimumMembers: group.minMembers ?? group.targetSize,
+      targetMembers: group.targetSize,
+      maxCapacity: group.maxCapacity ?? group.targetSize,
+      statusTerminal: isTerminal(group.status),
+      editable: adminGroups.editableFields(group, activeMemberCount),
+      associatedRecords: counts,
+      // soft-deleted groups are excluded from listings; deletion is safe archival
+    },
+    members,
+    memberOverview: overview,
+    activeMemberCount,
+  });
+});
+
+const listGroupMembers = asyncHandler(async (req, res) => {
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).select('createdBy').lean();
+  if (!group) throw ApiError.notFound('Group not found');
+  const { members, overview, activeMemberCount } = await adminGroups.listMembers(req.params.id, group.createdBy);
+  return ok(res, { members, overview, activeMemberCount });
+});
+
+const listGroupActivity = asyncHandler(async (req, res) => {
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).lean();
+  if (!group) throw ApiError.notFound('Group not found');
+  const activity = await adminGroups.buildActivity(group);
+  return ok(res, { activity });
+});
+
+const GROUP_UPDATE_FIELDS = [
+  'title',
+  'description',
+  'city',
+  'state',
+  'joinDeadline',
+  'expectedPurchaseTimeframe',
+  'targetSize',
+  'minMembers',
+  'maxCapacity',
+  'additionalRequirements',
+];
+
+const updateGroup = asyncHandler(async (req, res) => {
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
+  if (!group) throw ApiError.notFound('Group not found');
+
+  const body = req.body || {};
+  const update = {};
+  for (const field of GROUP_UPDATE_FIELDS) {
+    if (body[field] !== undefined) update[field] = body[field];
+  }
+  // No arbitrary status changes, no vehicle changes, no immutable record changes.
+  delete update.status;
+  delete update.vehicle;
+  delete update.createdBy;
+
+  const activeMemberCount = await GroupMember.countDocuments({ group: group._id, status: 'active' });
+
+  // ---- business-rule validation against CURRENT database state ----
+  if (update.joinDeadline !== undefined) {
+    const d = new Date(update.joinDeadline);
+    if (Number.isNaN(d.getTime())) throw ApiError.badRequest('Validation failed', [{ field: 'joinDeadline', messages: ['Invalid joining deadline'] }]);
+    // Joining deadline can only be edited while the group is recruiting.
+    if (group.status !== 'forming') {
+      throw ApiError.badRequest('Validation failed', [{ field: 'joinDeadline', messages: ['Joining deadline can only be changed while the group is recruiting'] }]);
+    }
+    // Never set a past deadline for an actively recruiting group.
+    if (d.getTime() <= Date.now()) {
+      throw ApiError.badRequest('Validation failed', [{ field: 'joinDeadline', messages: ['Joining deadline must be in the future for a recruiting group'] }]);
+    }
+    update.joinDeadline = d;
+  }
+
+  /* ---- membership sizing rules across resulting values ---- */
+  const SIZE_FIELDS = ['targetSize', 'minMembers', 'maxCapacity'];
+  const touchingSize = SIZE_FIELDS.some((f) => update[f] !== undefined);
+  if (touchingSize) {
+    if (group.status !== 'forming') {
+      const field = SIZE_FIELDS.find((f) => update[f] !== undefined);
+      throw ApiError.badRequest('Validation failed', [{ field, messages: ['Membership sizing can only be changed while the group is recruiting'] }]);
+    }
+    const targetSize = update.targetSize ?? group.targetSize;
+    const minMembers = update.minMembers ?? group.minMembers ?? targetSize;
+    const maxCapacity = update.maxCapacity ?? group.maxCapacity ?? targetSize;
+    for (const [field, val] of [['targetSize', targetSize], ['minMembers', minMembers], ['maxCapacity', maxCapacity]]) {
+      if (!Number.isInteger(val)) throw ApiError.badRequest('Validation failed', [{ field, messages: ['Must be a whole number'] }]);
+    }
+    if (targetSize < 5 || targetSize > 50) throw ApiError.badRequest('Validation failed', [{ field: 'targetSize', messages: ['Target membership must be a whole number between 5 and 50'] }]);
+    if (minMembers < 1) throw ApiError.badRequest('Validation failed', [{ field: 'minMembers', messages: ['Minimum membership must be at least 1'] }]);
+    if (maxCapacity < 1) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity must be at least 1'] }]);
+    if (minMembers > targetSize) throw ApiError.badRequest('Validation failed', [{ field: 'minMembers', messages: ['Minimum membership cannot exceed target membership'] }]);
+    if (maxCapacity < targetSize) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity cannot be below target membership'] }]);
+    if (maxCapacity < minMembers) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity cannot be below minimum membership'] }]);
+    // Never reduce capacity below current membership.
+    const floor = Math.max(activeMemberCount, group.memberCount ?? 0);
+    if (maxCapacity < floor || targetSize < floor) {
+      const field = update.maxCapacity !== undefined && maxCapacity < floor ? 'maxCapacity' : 'targetSize';
+      throw ApiError.badRequest('Validation failed', [{ field, messages: [`Cannot reduce membership/capacity below current member count (${floor})`] }]);
+    }
+    update.targetSize = targetSize;
+    update.minMembers = minMembers;
+    update.maxCapacity = maxCapacity;
+  }
+
+  // conditional atomic update guarding against concurrent modification
+  const updateResult = await Group.updateOne(
+    { _id: group._id, isDeleted: { $ne: true }, status: group.status },
+    { $set: update },
+    { runValidators: true }
+  );
+  if (!updateResult.matchedCount) throw ApiError.conflict('The group changed while saving. Please refresh and try again.');
+
+  const before = Object.fromEntries(GROUP_UPDATE_FIELDS.map((f) => [f, group[f]]));
+  await audit({
+    actor: req.user._id,
+    action: 'group.update',
+    targetType: 'Group',
+    targetId: String(group._id),
+    metadata: { changes: update, before, title: group.title },
+    ip: req.ip,
+  });
+
+  const fresh = await Group.findById(group._id).populate(adminGroups.GROUP_POPULATE).lean();
+  const { overview, activeMemberCount: freshCount } = await adminGroups.listMembers(group._id, group.createdBy);
+  return ok(
+    res,
+    {
+      group: {
+        ...fresh,
+        actualMemberCount: freshCount,
+        activeMemberCount: freshCount,
+        memberCount: freshCount,
+        progressPercent: fresh.targetSize ? Math.min(100, Math.round((freshCount / fresh.targetSize) * 100)) : 0,
+        editable: adminGroups.editableFields(fresh, freshCount),
+      },
+      memberOverview: overview,
+    },
+    'Group updated'
+  );
+});
+
+const deleteGroup = asyncHandler(async (req, res) => {
+  const group = await Group.findOne({ _id: req.params.id });
+  if (!group) throw ApiError.notFound('Group not found');
+  if (group.isDeleted) throw ApiError.conflict('This group has already been deleted');
+
+  // Capture what is preserved BEFORE archiving — nothing is removed.
+  const preserved = await adminGroups.associatedRecordCounts(group._id);
+  const now = new Date();
+
+  await Group.updateOne(
+    { _id: group._id, isDeleted: { $ne: true } },
+    { $set: { isDeleted: true, deletedAt: now, deletedBy: req.user._id } }
+  );
+
+  await audit({
+    actor: req.user._id,
+    action: 'group.delete',
+    targetType: 'Group',
+    targetId: String(group._id),
+    metadata: { title: group.title, status: group.status, mode: 'soft_delete_archive', preserved },
+    ip: req.ip,
+  });
+
+  return ok(
+    res,
+    { id: String(group._id), deletedAt: now, mode: 'soft_delete', preserved },
+    'Group archived. It was removed from operational listings; all historical records are preserved.'
+  );
 });
 
 const forceCancelGroup = asyncHandler(async (req, res) => {
-  const group = await Group.findById(req.params.id);
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
   if (!group) throw ApiError.notFound('Group not found');
-  if (['completed', 'cancelled', 'no_deal', 'expired'].includes(group.status)) {
-    throw ApiError.badRequest('This group is already closed');
+
+  // Lifecycle: only non-terminal groups can be cancelled; already completed /
+  // cancelled / expired / no-deal groups are ineligible.
+  if (isTerminal(group.status)) {
+    throw ApiError.badRequest(`This group is already closed (${group.status}); it cannot be force-cancelled`);
   }
-  group.status = 'cancelled';
-  group.closeReason = 'admin_cancelled';
-  group.closedAt = new Date();
-  await group.save();
-  await audit({ actor: req.user._id, action: 'group.force_cancel', targetType: 'Group', targetId: String(group._id), metadata: { reason: req.body.reason }, ip: req.ip });
-  return ok(res, null, 'Group cancelled');
+
+  const reason = (req.body.reason || '').trim();
+  if (reason.length < 3) throw ApiError.badRequest('Validation failed', [{ field: 'reason', messages: ['A cancellation reason of at least 3 characters is required'] }]);
+
+  // Financial safeguard: do not terminate a group once purchases/financial
+  // flow has started. Purchase + transaction records are never bypassed.
+  if (group.status === 'deal_selected') {
+    const activePurchases = await Purchase.countDocuments({ group: group._id, status: { $ne: 'cancelled' } });
+    if (activePurchases > 0) {
+      throw ApiError.conflict('This group has active or verified purchases; force cancellation would bypass purchase-record safeguards. Purchase history is preserved.');
+    }
+  }
+
+  const now = new Date();
+  // atomic conditional transition — group state must not have changed
+  const cancelResult = await Group.updateOne(
+    { _id: group._id, status: group.status, isDeleted: { $ne: true } },
+    {
+      $set: {
+        status: 'cancelled',
+        closeReason: 'admin_cancelled',
+        closedAt: now,
+        cancelledAt: now,
+        cancellationReason: reason,
+        cancelledBy: req.user._id,
+      },
+    }
+  );
+  if (!cancelResult.modifiedCount) throw ApiError.conflict('The group changed while cancelling. Please refresh and try again.');
+
+  // persistent group-activity record
+  await GroupMessage.create({
+    group: group._id,
+    author: req.user._id,
+    authorName: req.user.name,
+    type: 'system',
+    text: `Group force-cancelled by administrator. Reason: ${reason}`,
+  });
+
+  // preserve memberships/quotations/votes/purchases; nothing is deleted.
+  const memberIds = await activeMemberIds(group._id);
+  const offerDealers = await DealerOffer.find({ group: group._id, status: { $ne: 'withdrawn' } }).populate('dealer', 'user').lean();
+  const dealerUserIds = offerDealers.map((o) => o.dealer?.user).filter(Boolean).map(String);
+  const recipients = [...new Set([...memberIds.map(String), ...dealerUserIds])];
+  await notifyMany(recipients, {
+    type: 'group_cancelled',
+    title: 'Group cancelled',
+    message: `"${group.title}" has been cancelled by an administrator. Reason: ${reason}`,
+    data: { group: String(group._id), reason, cancelledAt: now, cancelledBy: String(req.user._id) },
+    link: `/groups/${group._id}`,
+  });
+
+  // administrative activity history
+  await audit({
+    actor: req.user._id,
+    action: 'group.force_cancel',
+    targetType: 'Group',
+    targetId: String(group._id),
+    metadata: {
+      title: group.title,
+      reason,
+      previousStatus: group.status,
+      cancelledAt: now,
+      cancelledBy: String(req.user._id),
+      notified: recipients.length,
+    },
+    ip: req.ip,
+  });
+
+  return ok(
+    res,
+    { id: String(group._id), status: 'cancelled', cancellationReason: reason, cancelledAt: now, cancelledBy: String(req.user._id) },
+    'Group force-cancelled'
+  );
 });
 
 const triggerLifecycle = asyncHandler(async (req, res) => {
@@ -333,6 +626,12 @@ module.exports = {
   updateDealer,
   dealerDecision,
   listGroups,
+  listGroupStatuses,
+  getGroup,
+  listGroupMembers,
+  listGroupActivity,
+  updateGroup,
+  deleteGroup,
   forceCancelGroup,
   triggerLifecycle,
   listOffers,
