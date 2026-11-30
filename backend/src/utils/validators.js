@@ -163,6 +163,7 @@ const groupMessageSchema = z.object({
 });
 
 /* ------------------------------ offers ------------------------------ */
+const optionalMoney = z.coerce.number().min(0).optional();
 const offerFields = z.object({
   pricePerUnit: z.coerce.number().min(1, 'Price is required'),
   discount: z.coerce.number().min(0).default(0),
@@ -175,6 +176,48 @@ const offerFields = z.object({
   extras: z.array(z.string().max(140)).optional(),
   termsAndConditions: z.string().max(4000).optional(),
   message: z.string().max(1000).optional(),
+  // ---- extended commercial quotation fields (all optional; nothing invented) ----
+  currency: z.string().trim().max(8).optional(),
+  priceType: z.enum(['cash', 'financing', 'other', 'unspecified']).optional(),
+  listPrice: optionalMoney,
+  originalPrice: optionalMoney,
+  discountPercentage: z.coerce.number().min(0).max(100).optional(),
+  bookingAmount: optionalMoney,
+  taxes: optionalMoney,
+  registrationCharges: optionalMoney,
+  insuranceCharges: optionalMoney,
+  deliveryCharges: optionalMoney,
+  otherMandatoryCharges: optionalMoney,
+  optionalCharges: optionalMoney,
+  totalPayable: optionalMoney,
+  priceInclusions: z.string().max(2000).optional(),
+  priceExclusions: z.string().max(2000).optional(),
+  availability: z.enum(['in_stock', 'limited_stock', 'factory_order', 'booking_required', 'awaiting_manufacturer_confirmation', 'unavailable', 'unspecified']).optional(),
+  estimatedDeliveryTimeframe: z.string().max(200).optional(),
+  expectedDeliveryDate: z.coerce.date().optional(),
+  deliveryLocation: z.string().max(200).optional(),
+  deliveryMethod: z.string().max(200).optional(),
+  availabilityConfirmationDate: z.coerce.date().optional(),
+  deliveryConditions: z.string().max(2000).optional(),
+  paymentTerms: z.string().max(2000).optional(),
+  paymentMilestones: z.string().max(2000).optional(),
+  acceptedPaymentMethods: z.array(z.string().max(80)).optional(),
+  remainingPaymentRequirements: z.string().max(2000).optional(),
+  financingAvailability: z.string().max(200).optional(),
+  financingConditions: z.string().max(2000).optional(),
+  manufacturerWarranty: z.string().max(200).optional(),
+  dealerWarranty: z.string().max(200).optional(),
+  warrantyDuration: z.string().max(200).optional(),
+  warrantyExclusions: z.string().max(2000).optional(),
+  servicePackage: z.string().max(2000).optional(),
+  maintenanceInclusions: z.string().max(2000).optional(),
+  roadsideAssistance: z.string().max(200).optional(),
+  additionalBenefits: z.string().max(2000).optional(),
+  minimumGroupSize: z.coerce.number().int().min(0).optional(),
+  maximumGroupSize: z.coerce.number().int().min(0).optional(),
+  priceChangeConditions: z.string().max(2000).optional(),
+  cancellationConditions: z.string().max(2000).optional(),
+  dealerSpecificConditions: z.string().max(2000).optional(),
 });
 const priceConsistency = (v) => v.finalPrice <= v.pricePerUnit;
 const offerCreateSchema = offerFields.refine(priceConsistency, {
@@ -188,6 +231,43 @@ const offerQuerySchema = z.object({
   ...pagination,
   status: z.string().optional(),
   group: objectId.optional(),
+});
+
+const ADMIN_QUOTATION_STATUSES = ['active', 'expired', 'withdrawn', 'selected', 'not_selected'];
+const adminQuotationQuerySchema = z.object({
+  ...pagination,
+  search: z.string().trim().max(200).optional(),
+  status: z.enum(ADMIN_QUOTATION_STATUSES).optional(),
+  flagged: z.coerce.boolean().optional(),
+  dealerVerification: z.enum(['unverified', 'pending', 'verified', 'rejected', 'suspended']).optional(),
+  manufacturer: z.string().trim().max(120).optional(),
+  model: z.string().trim().max(120).optional(),
+  variant: z.string().trim().max(120).optional(),
+  priceMin: z.coerce.number().min(0).optional(),
+  priceMax: z.coerce.number().min(0).optional(),
+  submittedFrom: z.coerce.date().optional(),
+  submittedTo: z.coerce.date().optional(),
+  validityFrom: z.coerce.date().optional(),
+  validityTo: z.coerce.date().optional(),
+  deliveryMin: z.coerce.number().int().min(0).optional(),
+  deliveryMax: z.coerce.number().int().min(0).max(365).optional(),
+  deliveryTimeframe: z.string().trim().max(200).optional(),
+  groupStatus: z.string().trim().max(40).optional(),
+  location: z.string().trim().max(120).optional(),
+  activeBuyingGroups: z.coerce.boolean().optional(),
+  groupId: objectId.optional(),
+  dealer: objectId.optional(),
+});
+const adminFlagSchema = z.object({
+  category: z.string().trim().min(1, 'Flag category is required').max(120),
+  reason: z.string().trim().min(3, 'A detailed explanation is required').max(2000),
+});
+const adminFlagResolveSchema = z.object({
+  resolutionNotes: z.string().trim().min(1, 'Resolution notes are required').max(2000),
+});
+const adminOfferWithdrawSchema = z.object({
+  reason: z.string().trim().min(3, 'A withdrawal reason is required').max(1000),
+  confirm: z.literal(true, { errorMap: () => ({ message: 'Explicit confirmation is required' }) }),
 });
 
 /* ------------------------------ voting ------------------------------ */
@@ -335,6 +415,10 @@ module.exports = {
   offerCreateSchema,
   offerReviseSchema,
   offerQuerySchema,
+  adminQuotationQuerySchema,
+  adminFlagSchema,
+  adminFlagResolveSchema,
+  adminOfferWithdrawSchema,
   voteSchema,
   purchaseInitiateSchema,
   purchaseEvidenceSchema,

@@ -4,7 +4,9 @@ const OfferRevision = require('../models/OfferRevision');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
-const { submitOffer, reviseOffer, compareOffers } = require('../services/offer.service');
+const { submitOffer, reviseOffer, compareOffers, notifyAdmins } = require('../services/offer.service');
+const { activeMemberIds } = require('../services/voting.service');
+const { notifyMany } = require('../services/notification.service');
 
 const eligibleGroups = asyncHandler(async (req, res) => {
   const now = new Date();
@@ -90,8 +92,17 @@ const withdraw = asyncHandler(async (req, res) => {
   if (offer.group?.isDeleted || ['cancelled', 'completed', 'no_deal', 'expired'].includes(offer.group?.status)) {
     throw ApiError.badRequest('This group is closed; quotations cannot be modified');
   }
+  const previousStatus = offer.status;
   offer.status = 'withdrawn';
+  offer.withdrawnByType = 'dealer';
+  offer.withdrawnBy = req.user._id;
+  offer.withdrawnReason = req.body?.reason || '';
+  offer.withdrawnAt = new Date();
   await offer.save();
+  const groupId = offer.group?._id || offer.group;
+  const payload = { type: 'offer_withdrawn', title: 'Quotation withdrawn', message: `A dealer withdrew a quotation for "${offer.group?.title || 'a group'}".`, data: { group: String(groupId), offer: String(offer._id), withdrawnByType: 'dealer' }, link: `/groups/${groupId}/offers` };
+  await notifyMany(await activeMemberIds(groupId), payload);
+  await notifyAdmins({ ...payload, type: 'offer_withdrawn', message: `A dealer withdrew a quotation. Previous status: ${previousStatus}.`, link: '/admin/offers' });
   return ok(res, null, 'Offer withdrawn');
 });
 

@@ -1,21 +1,29 @@
 const DealerOffer = require('../models/DealerOffer');
 const OfferRevision = require('../models/OfferRevision');
 const Dealer = require('../models/Dealer');
+const User = require('../models/User');
 const { notifyMany } = require('./notification.service');
+
+/** Active admins receive persistent quotation oversight notifications. */
+async function notifyAdmins(payload) {
+  const admins = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
+  if (!admins.length) return [];
+  return notifyMany(admins.map((a) => String(a._id)), payload);
+}
 const { activeMemberIds } = require('./voting.service');
 
 const SNAPSHOT_FIELDS = [
-  'pricePerUnit',
-  'discount',
-  'finalPrice',
-  'onRoadPrice',
-  'deliveryDays',
-  'expiresAt',
-  'warranty',
-  'freeServices',
-  'extras',
-  'termsAndConditions',
-  'message',
+  'currency', 'priceType',
+  'pricePerUnit', 'listPrice', 'originalPrice', 'discount', 'discountPercentage', 'finalPrice', 'onRoadPrice',
+  'bookingAmount', 'taxes', 'registrationCharges', 'insuranceCharges', 'deliveryCharges', 'otherMandatoryCharges', 'optionalCharges', 'totalPayable',
+  'priceInclusions', 'priceExclusions',
+  'availability', 'deliveryDays', 'estimatedDeliveryTimeframe', 'expectedDeliveryDate', 'deliveryLocation', 'deliveryMethod',
+  'availabilityConfirmationDate', 'deliveryConditions', 'validityDays', 'expiresAt',
+  'paymentTerms', 'paymentMilestones', 'acceptedPaymentMethods', 'remainingPaymentRequirements', 'financingAvailability', 'financingConditions',
+  'warranty', 'manufacturerWarranty', 'dealerWarranty', 'warrantyDuration', 'warrantyExclusions',
+  'freeServices', 'servicePackage', 'maintenanceInclusions', 'roadsideAssistance', 'additionalBenefits',
+  'minimumGroupSize', 'maximumGroupSize', 'priceChangeConditions', 'cancellationConditions', 'dealerSpecificConditions',
+  'extras', 'termsAndConditions', 'message',
 ];
 
 function buildSnapshot(doc) {
@@ -24,10 +32,19 @@ function buildSnapshot(doc) {
 }
 
 async function expireOffers() {
-  return DealerOffer.updateMany(
-    { status: 'active', expiresAt: { $lte: new Date() } },
-    { $set: { status: 'expired' } }
-  );
+  const now = new Date();
+  const due = await DealerOffer.find({ status: 'active', expiresAt: { $lte: now } }).select('_id group').lean();
+  if (!due.length) return { acknowledged: true, modifiedCount: 0, matchedCount: 0 };
+  const ids = due.map((o) => o._id);
+  const res = await DealerOffer.updateMany({ _id: { $in: ids }, status: 'active' }, { $set: { status: 'expired' } });
+  await notifyAdmins({
+    type: 'offer_expired',
+    title: 'Quotation expired',
+    message: `${due.length} quotation${due.length === 1 ? '' : 's'} reached validity and expired.`,
+    data: { offers: ids.map(String) },
+    link: '/admin/offers',
+  });
+  return res;
 }
 
 /** Create the first version of a dealer's quotation, with an immutable snapshot. */
@@ -63,6 +80,13 @@ async function submitOffer({ group, dealer, user, data }) {
     data: { group: String(group._id), offer: String(offer._id) },
     link: `/groups/${group._id}/offers`,
   });
+  await notifyAdmins({
+    type: 'offer_submitted',
+    title: 'New quotation submitted',
+    message: `A verified dealer submitted a quotation for "${group.title}".`,
+    data: { group: String(group._id), offer: String(offer._id) },
+    link: '/admin/offers',
+  });
   return offer;
 }
 
@@ -91,6 +115,13 @@ async function reviseOffer({ offer, group, user, data }) {
     message: `A dealer updated their quotation for "${group.title}".`,
     data: { group: String(group._id), offer: String(offer._id), revision: nextRevision },
     link: `/groups/${group._id}/offers`,
+  });
+  await notifyAdmins({
+    type: 'offer_revised',
+    title: 'Quotation revision submitted',
+    message: `A dealer updated their quotation for "${group.title}" (v${nextRevision}).`,
+    data: { group: String(group._id), offer: String(offer._id), revision: nextRevision },
+    link: '/admin/offers',
   });
   return offer;
 }
@@ -135,4 +166,4 @@ async function compareOffers(groupId, viewerIsDealer = false) {
   };
 }
 
-module.exports = { expireOffers, submitOffer, reviseOffer, compareOffers };
+module.exports = { expireOffers, submitOffer, reviseOffer, compareOffers, notifyAdmins };
