@@ -30,7 +30,7 @@ const dealerInvoiceSchema = new mongoose.Schema(
       vehicle: { manufacturer: String, model: String, variant: String, year: Number },
     },
 
-    currency: { type: String, default: 'INR', maxlength: 8 },
+    currency: { type: String, default: 'PKR', maxlength: 8 },
     description: { type: String, default: 'Vehicle sale — group purchase', maxlength: 300 },
     quantity: { type: Number, default: 1, min: 1, max: 10 },
     unitPrice: { type: Number, required: true, min: 0 },

@@ -4,6 +4,8 @@
  * deterministic, print-ready invoice without adding a runtime dependency.
  */
 
+const { formatMoney, DEFAULT_CURRENCY } = require('./money');
+
 const PAGE = { width: 595.28, height: 841.89 }; // A4 in points
 
 function escapeText(value) {
@@ -54,9 +56,8 @@ class PdfDocument {
     return this;
   }
 
-  money(value, currency = 'INR') {
-    const n = Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-    return `${currency} ${n}`;
+  money(value, currency = DEFAULT_CURRENCY) {
+    return formatMoney(value, currency);
   }
 
   build() {

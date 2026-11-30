@@ -6,6 +6,7 @@ const DealerOffer = require('../models/DealerOffer');
 const Dealer = require('../models/Dealer');
 const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
+const DealerInvoice = require('../models/DealerInvoice');
 const { uploadBuffer } = require('../config/cloudinary');
 const { notify, notifyMany } = require('./notification.service');
 const { isActiveMember, checkCompletion } = require('./group.service');
@@ -14,6 +15,7 @@ const { generateDealerInvoice } = require('./invoice.service');
 const { withPurchaseTransaction } = require('../utils/dbTransaction');
 const { audit } = require('../utils/audit');
 const ApiError = require('../utils/ApiError');
+const { DEFAULT_CURRENCY } = require('../utils/money');
 
 const PURCHASE_POPULATE = [
   { path: 'group', select: 'title status city state vehicle memberCount targetSize minMembers maxCapacity maxCapacityUnlimited selectedOffer purchaseDeadline createdAt updatedAt', populate: [{ path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } }, { path: 'createdBy', select: 'name email' }] },
@@ -41,6 +43,15 @@ function hasValue(v) {
 
 /** Snapshot of the exact quotation terms in force when the purchase is initiated. */
 function snapshotTerms(offer, group) {
+  // A purchase inherits the selected quotation's currency. Legacy quotations
+  // in another currency must never be silently relabelled as PKR: there is no
+  // configured conversion workflow, so such purchases are explicitly blocked.
+  const currency = offer.currency || DEFAULT_CURRENCY;
+  if (currency !== DEFAULT_CURRENCY) {
+    throw ApiError.badRequest(
+      `This quotation is denominated in ${currency}. PKR purchases require a PKR quotation; no implicit conversion is applied.`
+    );
+  }
   const mandatory = ['taxes', 'registrationCharges', 'insuranceCharges', 'deliveryCharges', 'otherMandatoryCharges']
     .reduce((sum, key) => sum + (Number(offer[key]) || 0), 0);
   const explicit = hasValue(offer.totalPayable) ? Number(offer.totalPayable) : hasValue(offer.onRoadPrice) ? Number(offer.onRoadPrice) : null;
@@ -51,7 +62,7 @@ function snapshotTerms(offer, group) {
     revision: (offer.revisionCount || 0) + 1,
     finalPrice: unitPrice,
     pricePerUnit: Number(offer.pricePerUnit) || unitPrice,
-    currency: offer.currency || 'INR',
+    currency: offer.currency || 'PKR',
     priceType: offer.priceType || 'unspecified',
     deliveryDays: offer.deliveryDays,
     estimatedDeliveryTimeframe: offer.estimatedDeliveryTimeframe || '',
@@ -442,26 +453,28 @@ async function requestEvidence(purchase, reason, adminId, ip = '') {
   return purchase;
 }
 
-/** Hard rejection cancels the purchase with a mandatory reason; records are kept. */
+/** Reject evidence with a mandatory reason and return it for resubmission.
+ *  This never cancels or deletes the purchase; the decision and all prior
+ *  documents remain in the permanent verification history. */
 async function rejectEvidence(purchase, reason, adminId, ip = '') {
   if (!['evidence_submitted', 'under_verification', 'confirmed'].includes(purchase.status)) {
     throw ApiError.badRequest('This purchase cannot be rejected in its current state');
   }
   const from = purchase.status;
-  purchase.status = 'cancelled';
-  purchase.cancelReason = String(reason).slice(0, 500);
-  purchase.cancelledAt = new Date();
+  purchase.status = 'confirmed';
   purchase.verification.decision = 'rejected';
+  purchase.verification.requestReason = String(reason).slice(0, 1000);
   purchase.verification.reviewer = adminId;
   purchase.verification.decidedAt = new Date();
-  await recordVerification(purchase, { action: 'evidence_rejected', fromStatus: from, toStatus: 'cancelled', actor: adminId, notes: reason });
-  await recordHistory(purchase, { action: 'evidence_rejected', fromStatus: from, toStatus: 'cancelled', actor: adminId, actorRole: 'admin', note: reason });
+  purchase.verification.resubmissionCount = (purchase.verification.resubmissionCount || 0) + 1;
+  await recordVerification(purchase, { action: 'evidence_rejected', fromStatus: from, toStatus: 'confirmed', actor: adminId, notes: reason });
+  await recordHistory(purchase, { action: 'evidence_rejected', fromStatus: from, toStatus: 'confirmed', actor: adminId, actorRole: 'admin', note: reason });
   await purchase.save();
-  await writeAudit({ actor: adminId, action: 'purchase.evidence_rejected', purchase, note: reason, ip, metadata: { fromStatus: from, toStatus: 'cancelled' } });
+  await writeAudit({ actor: adminId, action: 'purchase.evidence_rejected', purchase, note: reason, ip, metadata: { fromStatus: from, toStatus: 'confirmed' } });
   await notify(purchase.buyer, {
     type: 'purchase_status',
     title: 'Purchase evidence rejected',
-    message: `Your evidence was rejected. Reason: ${reason}`,
+    message: `Your evidence was rejected. Submit corrected documents. Reason: ${reason}`,
     data: { purchase: String(purchase._id) },
     link: `/purchases/${purchase._id}`,
     email: true,
@@ -511,6 +524,7 @@ async function eligibleGroups() {
   const rows = [];
   for (const group of groups) {
     if (!group.selectedOffer) continue;
+    if ((group.selectedOffer.currency || DEFAULT_CURRENCY) !== DEFAULT_CURRENCY) continue;
     const members = await GroupMember.find({ group: group._id, status: 'active' }).populate({ path: 'user', select: 'name email' }).lean();
     for (const member of members) {
       const existing = await Purchase.exists({ group: group._id, buyer: member.user?._id });
@@ -521,7 +535,7 @@ async function eligibleGroups() {
         offer: group.selectedOffer._id,
         offerRevision: (group.selectedOffer.revisionCount || 0) + 1,
         finalPrice: group.selectedOffer.finalPrice,
-        currency: group.selectedOffer.currency || 'INR',
+        currency: group.selectedOffer.currency || 'PKR',
         deliveryDays: group.selectedOffer.deliveryDays,
         estimatedDeliveryTimeframe: group.selectedOffer.estimatedDeliveryTimeframe || '',
         availability: group.selectedOffer.availability || 'unspecified',
@@ -537,12 +551,22 @@ async function eligibleGroups() {
   return rows;
 }
 
+async function dealerInvoiceAggregate() {
+  const [row] = await DealerInvoice.aggregate([
+    { $match: { status: { $ne: 'cancelled' } } },
+    { $group: { _id: null, value: { $sum: '$totalPayable' } } },
+  ]);
+  return [{ value: row?.value || 0 }];
+}
+
 async function overview() {
   await require('./offer.service').expireOffers();
   const [total, counts, verifiedValue] = await Promise.all([
     Purchase.countDocuments({}),
     Purchase.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    Purchase.aggregate([{ $match: { status: 'verified' } }, { $group: { _id: null, value: { $sum: '$totalAmount' } } }]),
+    // Verified value must agree with the issued financial records, including
+    // declared delivery charges and taxes — not just the vehicle price.
+    dealerInvoiceAggregate(),
   ]);
   const byStatus = {};
   for (const row of counts) byStatus[row._id] = row.count;

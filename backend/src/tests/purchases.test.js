@@ -230,7 +230,8 @@ describe('Purchase finance operations', () => {
 
     const rejected = await as(admin).post(`/api/purchases/${id}/verification/reject`).send({ reason: 'Documents do not match the sale' });
     expect(rejected.status).toBe(200);
-    expect(rejected.body.data.purchase.status).toBe('cancelled');
+    expect(rejected.body.data.purchase.status).toBe('confirmed'); // returned for resubmission
+    expect(rejected.body.data.purchase.verification.decision).toBe('rejected');
     expect(await Purchase.findById(id)).toBeTruthy();
     void d;
   });
@@ -295,5 +296,71 @@ describe('Purchase finance operations', () => {
 
     const wrong = await as(admin).get('/api/admin/purchases?status=verified');
     expect(wrong.body.meta.total).toBe(0);
+  });
+});
+
+describe('PKR financial standard', () => {
+  it('quotation, purchase and invoice all carry PKR with formatted amounts', async () => {
+    const { admin, creator, d, id, offer } = await readyPurchase();
+    const quotation = await DealerOffer.findById(offer._id).lean();
+    expect(quotation.currency).toBe('PKR');
+
+    const initiated = await Purchase.findById(id).lean();
+    expect(initiated.quotationSnapshot.currency).toBe('PKR');
+    expect(initiated.agreedTerms.currency).toBe('PKR');
+
+    const verified = await as(admin).patch(`/api/purchases/${id}/verification`).send({ status: 'verified' });
+    expect(verified.status).toBe(200);
+    const invoice = await DealerInvoice.findOne({ purchase: id }).lean();
+    expect(invoice.currency).toBe('PKR');
+    expect(invoice.totalPayable).toBe(950000);
+
+    const pdf = await as(creator).get(`/api/purchases/${id}/invoice/pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toMatch(/application\/pdf/);
+    expect(String(pdf.body).includes('%PDF-1.4')).toBe(true);
+    void d;
+  });
+
+  it('never relabels a non-PKR quotation as a PKR purchase', async () => {
+    const { creator, group, offer } = await setup();
+    await DealerOffer.findByIdAndUpdate(offer._id, { currency: 'USD' });
+    const res = await as(creator).post(`/api/purchases/groups/${group._id}`).send({ offer: String(offer._id) });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/PKR/i);
+    expect(await Purchase.countDocuments({ group: group._id })).toBe(0);
+  });
+
+  it('rejected evidence returns for resubmission and creates no invoice', async () => {
+    const { admin, creator, id } = await readyPurchase();
+    const rejected = await as(admin).post(`/api/purchases/${id}/verification/reject`).send({ reason: 'Illegible document' });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.data.purchase.status).toBe('confirmed');
+    expect(await DealerInvoice.countDocuments({ purchase: id })).toBe(0);
+
+    const corrected = await as(creator)
+      .post(`/api/purchases/${id}/evidence/batch`)
+      .field('documentType', 'bank_transfer')
+      .attach('files', Buffer.from('corrected'), { filename: 'proof.pdf', contentType: 'application/pdf' });
+    expect(corrected.status).toBe(201);
+    expect(corrected.body.data.purchase.evidence.length).toBe(2); // old + new, nothing deleted
+    const approve = await as(admin).patch(`/api/purchases/${id}/verification`).send({ status: 'verified' });
+    expect(approve.status).toBe(200);
+    expect(await DealerInvoice.countDocuments({ purchase: id })).toBe(1);
+  });
+
+  it('dashboard verified value uses issued invoice totals including charges', async () => {
+    const { admin, creator, d, group, offer } = await setup();
+    await DealerOffer.findByIdAndUpdate(offer._id, { deliveryCharges: 5000, taxes: 1000 });
+    const init = await as(creator).post(`/api/purchases/groups/${group._id}`).send({ offer: String(offer._id) });
+    const id = init.body.data.purchase._id;
+    expect(init.body.data.purchase.quotationSnapshot.totalPayable).toBe(956000);
+    await as(d).patch(`/api/purchases/${id}/confirm`).send({});
+    await as(creator)
+      .post(`/api/purchases/${id}/evidence`)
+      .attach('file', Buffer.from('x'), { filename: 'r.png', contentType: 'image/png' });
+    await as(admin).patch(`/api/purchases/${id}/verification`).send({ status: 'verified' });
+    const ov = await as(admin).get('/api/admin/purchases/overview');
+    expect(ov.body.data.overview.totalVerifiedValue).toBe(956000);
   });
 });

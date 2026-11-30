@@ -45,13 +45,13 @@ export function documentLabel(type) {
   return DOCUMENT_LABEL[type] || 'Supporting document'
 }
 
-export function Money({ value, currency = 'INR', className = '' }) {
-  const n = Number(value || 0)
-  return (
-    <span className={`tabular-nums ${className}`}>
-      {currency} {n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-    </span>
-  )
+import { formatPKR, CURRENCY } from '../../../lib/utils'
+
+export function Money({ value, currency = CURRENCY.code, className = '' }) {
+  const code = currency || CURRENCY.code
+  const amount = Number(value || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  // Never relabel a legacy non-PKR amount as rupees.
+  return <span className={`tabular-nums ${className}`}>{code === CURRENCY.code ? `Rs. ${amount}` : `${code} ${amount}`}</span>
 }
 
 export function Field({ label, children, className = '' }) {

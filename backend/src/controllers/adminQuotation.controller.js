@@ -133,7 +133,7 @@ const compareAdminQuotations = asyncHandler(async (req, res) => {
   const groups = new Set(enriched.map((o) => String(o.group?._id || o.group)));
   if (groupId) { if (groups.size !== 1 || !groups.has(String(groupId))) throw ApiError.badRequest('Quotations must belong to the requested group'); }
   const vehicleKeys = new Set(enriched.map((o) => `${o.group?.vehicle?._id || ''}|${o.group?.vehicle?.variant || ''}`));
-  const currencies = new Set(enriched.map((o) => o.currency || 'INR'));
+  const currencies = new Set(enriched.map((o) => o.currency || 'PKR'));
   const warnings = [];
   if (groups.size !== 1) warnings.push('Quotations belong to different buying groups; comparison is informational only.');
   if (vehicleKeys.size !== 1) warnings.push('Quotations are not for the same vehicle variant; do not treat them as identical.');

@@ -8,10 +8,10 @@ import { Tabs, SectionTitle } from '../../../components/ui/Misc'
 import { StatusBadge, Badge } from '../../../components/ui/Badge'
 import { Select } from '../../../components/ui/Input'
 import { EmptyState, ErrorState, LoadingState } from '../../../components/ui/States'
-import { formatDate, formatDateTime, titleCase } from '../../../lib/utils'
+import { formatDate, formatDateTime, titleCase, formatPKR } from '../../../lib/utils'
 
 const has = (v) => v !== undefined && v !== null && v !== ''
-const money = (v, cur = 'INR') => has(v) ? `${cur || 'INR'} ${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'Not provided'
+const money = (v) => (has(v) ? formatPKR(v) : 'Not provided')
 const show = (v) => has(v) ? String(v) : 'Not provided'
 
 function Field({ label, value, children }) {
@@ -89,7 +89,7 @@ function revisionChanges(a, b) {
 
 function fmtVal(v) {
   if (v === null || v === undefined) return '—'
-  if (typeof v === 'number') return v.toLocaleString('en-IN')
+  if (typeof v === 'number') return v.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   if (v instanceof Date) return formatDate(v)
   if (Array.isArray(v)) return v.join(', ')
   return String(v)
@@ -210,7 +210,7 @@ export default function QuotationDetailsModal({ open, onOpenChange, offerId, onF
             <div className="text-right">
               <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Offered price</p>
               <p className="text-2xl font-extrabold text-ink">{money(offer.finalPrice)}</p>
-              <p className="text-[11px] text-muted">per vehicle · {offer.currency || 'INR'}</p>
+              <p className="text-[11px] text-muted">per vehicle · {offer.currency || 'PKR'}</p>
             </div>
           </div>
 
@@ -299,7 +299,7 @@ export default function QuotationDetailsModal({ open, onOpenChange, offerId, onF
               <PricingBreakdown o={offer} />
               <Section title="Commercial quotation details" icon={ReceiptText}>
                 {COMMERCIAL_FIELDS.filter(([k]) => k !== 'finalPrice').map(([k, label, fmt]) => <Field key={k} label={label} value={fmt(offer[k], offer.currency)} />)}
-                <Field label="Currency" value={offer.currency || 'INR'} />
+                <Field label="Currency" value={offer.currency || 'PKR'} />
               </Section>
             </div>
           )}

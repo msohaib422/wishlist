@@ -9,7 +9,7 @@ import { Modal } from '../../components/ui/Modal'
 import { Select, Input, Textarea } from '../../components/ui/Input'
 import { EmptyState, ErrorState } from '../../components/ui/States'
 import Button from '../../components/ui/Button'
-import { formatINR, formatDate, formatDateTime } from '../../lib/utils'
+import { formatPKR, formatDate, formatDateTime } from '../../lib/utils'
 import { PurchaseStatus, Money, Field, Block, documentLabel, STATUS_OPTIONS } from '../admin/purchases/shared'
 
 const DOC_TYPES = ['sales_receipt', 'payment_receipt', 'bank_transfer', 'delivery_document', 'signed_agreement', 'other']
@@ -102,7 +102,7 @@ function DealerDetail({ open, onOpenChange, id }) {
 
           {p.invoice && (
             <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-200 bg-emerald-50 px-4 py-3">
-              <div><p className="text-xs font-bold text-emerald-800">Dealer invoice · {p.invoice.invoiceNumber}</p><p className="text-[11px] text-emerald-700">Issued {formatDate(p.invoice.generatedAt)} · {formatINR(p.invoice.totalPayable, true)}</p></div>
+              <div><p className="text-xs font-bold text-emerald-800">Dealer invoice · {p.invoice.invoiceNumber}</p><p className="text-[11px] text-emerald-700">Issued {formatDate(p.invoice.generatedAt)} · {formatPKR(p.invoice.totalPayable, true)}</p></div>
               <Button size="sm" variant="outline" onClick={download}><Download className="h-3.5 w-3.5" /> Download PDF</Button>
             </div>
           )}
@@ -141,7 +141,7 @@ export default function DealerPurchasesPage() {
   const columns = [
     { key: 'group', header: 'Group / buyer', render: (r) => <div><p className="text-xs font-bold text-ink">{r.group?.title}</p><p className="text-[11px] text-muted">Buyer {r.buyer?.name || '—'}</p></div> },
     { key: 'vehicle', header: 'Vehicle', render: (r) => `${r.vehicle?.manufacturer?.name || ''} ${r.vehicle?.model || ''}` },
-    { key: 'amount', header: 'Amount', render: (r) => <span className="font-bold text-ink">{formatINR(r.totalAmount, true)}</span> },
+    { key: 'amount', header: 'Amount', render: (r) => <span className="font-bold text-ink">{formatPKR(r.totalAmount, true)}</span> },
     { key: 'date', header: 'Created', render: (r) => formatDate(r.createdAt) },
     { key: 'evidence', header: 'Evidence', render: (r) => <span className="inline-flex items-center gap-1 text-[11px]"><FileText className="h-3.5 w-3.5" />{r.evidence?.length || 0}</span> },
     { key: 'status', header: 'Status', render: (r) => <PurchaseStatus status={r.status} /> },

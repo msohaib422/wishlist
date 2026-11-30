@@ -154,7 +154,7 @@ function ComparisonModal({ open, onOpenChange, groupId, selected, offers }) {
                   {fields.map((f) => {
                     const vals = c.offers.map((o) => (f === 'dealer' ? o.dealer?.businessName : f === 'dealerVerification' ? o.dealer?.verificationStatus : o[f]))
                     const differ = new Set(vals.map((v) => JSON.stringify(v ?? null))).size > 1
-                    return <tr key={f} className={differ ? 'bg-accent/5' : ''}><td className="px-3 py-2 font-semibold text-ink">{titleCase(f)}</td>{vals.map((v, i) => <td key={i} className="px-3 py-2 text-ink-soft">{v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('en-IN') : String(v)}</td>)}</tr>
+                    return <tr key={f} className={differ ? 'bg-accent/5' : ''}><td className="px-3 py-2 font-semibold text-ink">{titleCase(f)}</td>{vals.map((v, i) => <td key={i} className="px-3 py-2 text-ink-soft">{v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v)}</td>)}</tr>
                   })}
                   <tr><td className="px-3 py-2 font-semibold text-ink">Mandatory charges</td>{c.offers.map((o, i) => <td key={i} className="px-3 py-2">{o.totalPayableInfo?.mandatoryCharges ?? 0}</td>)}</tr>
                   <tr><td className="px-3 py-2 font-semibold text-ink">Total payable</td>{c.offers.map((o, i) => <td key={i} className="px-3 py-2 font-bold text-ink">{o.totalPayableInfo?.totalPayable ?? '—'}</td>)}</tr>
@@ -349,7 +349,7 @@ export default function AdminOffersPage() {
                         <p className="truncate text-[13px] font-medium text-ink" title={o.dealer?.businessName}>{o.dealer?.businessName || 'Dealer'}</p>
                         <p className="mt-0.5"><Badge tone={o.dealer?.verificationStatus === 'verified' ? 'success' : o.dealer?.verificationStatus === 'rejected' || o.dealer?.verificationStatus === 'suspended' ? 'danger' : 'warning'}>{titleCase(o.dealer?.verificationStatus || 'unknown')}</Badge></p>
                       </td>
-                      <td className="overflow-hidden px-3 py-3.5 font-bold text-ink">{formatINR(o.finalPrice, false)}<span className="block truncate text-[10px] font-normal text-muted">{o.currency || 'INR'}</span></td>
+                      <td className="overflow-hidden px-3 py-3.5 font-bold text-ink">{formatINR(o.finalPrice, false)}<span className="block truncate text-[10px] font-normal text-muted">{o.currency || 'PKR'}</span></td>
                       <td className="overflow-hidden px-3 py-3.5 text-[12px] text-ink-soft">{PRICE_TYPE_LABEL[o.priceType] || 'Not specified'}</td>
                       <td className="overflow-hidden px-3 py-3.5 text-[12px] text-ink-soft">{o.deliveryDays != null ? `${o.deliveryDays}d` : '—'}<span className="block truncate text-[10px] text-muted">{AVAILABILITY_LABEL[o.availability] || ''}</span></td>
                       <td className="overflow-hidden px-3 py-3.5 text-[12px] font-semibold text-ink">v{o.currentRevision || (o.revisionCount || 0) + 1}</td>

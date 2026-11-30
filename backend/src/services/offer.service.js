@@ -170,7 +170,8 @@ async function compareOffers(groupId, viewerIsDealer = false) {
       highestPrice,
       maxSavings: bestPrice != null && highestPrice != null ? highestPrice - bestPrice : 0,
       fastestDelivery,
-      currency: 'INR',
+      // Never invent or relabel a currency: report the actual offer currencies.
+      currencies: [...new Set(active.map((o) => o.currency || 'PKR'))],
     },
   };
 }

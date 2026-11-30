@@ -178,7 +178,9 @@ const offerFields = z.object({
   termsAndConditions: z.string().max(4000).optional(),
   message: z.string().max(1000).optional(),
   // ---- extended commercial quotation fields (all optional; nothing invented) ----
-  currency: z.string().trim().max(8).optional(),
+  // PKR is the platform standard; other codes are rejected rather than
+  // relabelled, so no purchase or invoice can inherit a mislabelled amount.
+  currency: z.enum(['PKR']).default('PKR'),
   priceType: z.enum(['cash', 'financing', 'other', 'unspecified']).optional(),
   listPrice: optionalMoney,
   originalPrice: optionalMoney,

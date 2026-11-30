@@ -88,7 +88,7 @@ async function generateDealerInvoice(purchase, verifiedBy, session = null) {
         buyer: purchase.buyer,
         verifiedBy,
         snapshots,
-        currency: purchase.quotationSnapshot?.currency || 'INR',
+        currency: purchase.quotationSnapshot?.currency || 'PKR',
         description,
         quantity: payable.quantity,
         unitPrice: payable.unitPrice,
@@ -150,7 +150,7 @@ const LINE = [0.86, 0.88, 0.91];
 
 function buildInvoicePdf(invoice) {
   const pdf = new PdfDocument();
-  const currency = invoice.currency || 'INR';
+  const currency = invoice.currency || 'PKR';
   const s = invoice.snapshots || {};
   const right = PAGE.width - 40;
 

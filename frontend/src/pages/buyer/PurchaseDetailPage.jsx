@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States
 import Button from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Modal'
 import { Textarea, Select, Input } from '../../components/ui/Input'
-import { formatINR, formatDate, formatDateTime, cn } from '../../lib/utils'
+import { formatPKR, formatDate, formatDateTime, cn } from '../../lib/utils'
 import { PurchaseStatus, documentLabel } from '../admin/purchases/shared'
 
 const steps = ['initiated', 'pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'under_verification', 'verified']
@@ -157,9 +157,9 @@ export default function PurchaseDetailPage() {
           <Card>
             <CardHeader title="Summary" />
             <CardBody className="space-y-3 text-xs">
-              <div className="flex justify-between"><span className="text-muted">Unit price</span><span className="font-bold text-ink">{formatINR(purchase.unitPrice, true)}</span></div>
+              <div className="flex justify-between"><span className="text-muted">Unit price</span><span className="font-bold text-ink">{formatPKR(purchase.unitPrice, true)}</span></div>
               <div className="flex justify-between"><span className="text-muted">Quantity</span><span className="font-bold text-ink">{purchase.quantity}</span></div>
-              <div className="flex justify-between border-t border-line pt-3 text-sm"><span className="font-semibold text-ink">Total</span><span className="font-extrabold text-ink">{formatINR(purchase.totalAmount, true)}</span></div>
+              <div className="flex justify-between border-t border-line pt-3 text-sm"><span className="font-semibold text-ink">Total</span><span className="font-extrabold text-ink">{formatPKR(purchase.totalAmount, true)}</span></div>
               <p className="text-[10px] leading-relaxed text-muted">Amounts are snapshotted from the selected quotation. Later quotation revisions never alter this purchase.</p>
             </CardBody>
           </Card>
@@ -169,7 +169,7 @@ export default function PurchaseDetailPage() {
               <CardHeader title="Dealer invoice" />
               <CardBody className="space-y-3 text-xs">
                 <p className="font-mono font-bold text-ink">{purchase.invoice.invoiceNumber}</p>
-                <div className="flex justify-between"><span className="text-muted">Total payable</span><span className="font-bold text-ink">{formatINR(purchase.invoice.totalPayable, true)}</span></div>
+                <div className="flex justify-between"><span className="text-muted">Total payable</span><span className="font-bold text-ink">{formatPKR(purchase.invoice.totalPayable, true)}</span></div>
                 <p className="text-[10px] text-muted">Issued {formatDate(purchase.invoice.generatedAt)} · immutable record</p>
                 <Button size="sm" variant="outline" className="w-full" onClick={() => downloadInvoice(id, purchase.invoice.invoiceNumber).catch((e) => toast.error(e.response?.data?.message || 'Download failed'))}><Download className="h-3.5 w-3.5" /> Download PDF</Button>
               </CardBody>
