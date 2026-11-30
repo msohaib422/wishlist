@@ -21,9 +21,10 @@ const groupSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     title: { type: String, required: true, trim: true, minlength: 6, maxlength: 140 },
     description: { type: String, default: '', maxlength: 1200 },
-    targetSize: { type: Number, required: true, min: 5, max: 50, default: 10 },
-    minMembers: { type: Number, min: 1, max: 50 },
-    maxCapacity: { type: Number, min: 1, max: 50 },
+    targetSize: { type: Number, required: true, min: 1, default: 10 },
+    minMembers: { type: Number, min: 1 },
+    maxCapacity: { type: Number, min: 1 },
+    maxCapacityUnlimited: { type: Boolean, default: false },
     memberCount: { type: Number, default: 1, min: 0 },
     city: { type: String, default: '', trim: true, maxlength: 80 },
     state: { type: String, default: '', trim: true, maxlength: 80 },
@@ -68,7 +69,7 @@ groupSchema.index({ selectedOffer: 1 });
 
 groupSchema.virtual('progressPercent').get(function progressPercent() {
   if (!this.targetSize) return 0;
-  return Math.min(100, Math.round((this.memberCount / this.targetSize) * 100));
+  return Math.min(100, Math.round(((this.memberCount || 0) / this.targetSize) * 100));
 });
 groupSchema.set('toJSON', { virtuals: true });
 groupSchema.set('toObject', { virtuals: true });

@@ -17,7 +17,8 @@ const Purchase = require('../models/Purchase');
 const GroupMember = require('../models/GroupMember');
 const GroupMessage = require('../models/GroupMessage');
 const adminGroups = require('../services/adminGroups.service');
-const { groupStatuses, isTerminal } = require('../utils/groupStatus');
+const { groupStatuses, isTerminal, FILTER_SYNONYMS } = require('../utils/groupStatus');
+const { membershipInfo } = require('../utils/membership');
 
 const overview = asyncHandler(async (req, res) => ok(res, { overview: await adminOverview() }));
 
@@ -269,10 +270,8 @@ const listGroups = asyncHandler(async (req, res) => {
       // stored field kept for reference; display uses activeMemberCount
       storedMemberCount: g.memberCount ?? 0,
       memberCount: activeMemberCount,
-      progressPercent: g.targetSize ? Math.min(100, Math.round((activeMemberCount / g.targetSize) * 100)) : 0,
-      minimumMembers: g.minMembers ?? g.targetSize,
-      targetMembers: g.targetSize,
-      maxCapacity: g.maxCapacity ?? g.targetSize,
+      progressPercent: membershipInfo(g, activeMemberCount).progressPercent,
+      ...membershipInfo(g, activeMemberCount),
       statusTerminal: isTerminal(g.status),
       editable: adminGroups.editableFields(g, activeMemberCount),
     };
@@ -281,7 +280,12 @@ const listGroups = asyncHandler(async (req, res) => {
   return paginated(res, { items: enriched, page, limit, total });
 });
 
-const listGroupStatuses = asyncHandler(async (_req, res) => ok(res, { statuses: groupStatuses() }));
+const listGroupStatuses = asyncHandler(async (_req, res) => ok(res, {
+  statuses: groupStatuses(),
+  filters: FILTER_SYNONYMS.map((f) => ({ key: f.value, value: f.value, label: f.label, canonicalKey: f.canonicalKey })),
+  canonicalStatuses: groupStatuses().map((s) => ({ key: s.key, value: s.key, label: s.label, canonicalKey: s.key, terminal: s.terminal })),
+  filterSynonyms: FILTER_SYNONYMS,
+}));
 
 const getGroup = asyncHandler(async (req, res) => {
   const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
@@ -300,10 +304,8 @@ const getGroup = asyncHandler(async (req, res) => {
       activeMemberCount,
       memberCount: activeMemberCount,
       storedMemberCount: storedActive,
-      progressPercent: group.targetSize ? Math.min(100, Math.round((activeMemberCount / group.targetSize) * 100)) : 0,
-      minimumMembers: group.minMembers ?? group.targetSize,
-      targetMembers: group.targetSize,
-      maxCapacity: group.maxCapacity ?? group.targetSize,
+      progressPercent: membershipInfo(group, activeMemberCount).progressPercent,
+      ...membershipInfo(group, activeMemberCount),
       statusTerminal: isTerminal(group.status),
       editable: adminGroups.editableFields(group, activeMemberCount),
       associatedRecords: counts,
@@ -339,6 +341,7 @@ const GROUP_UPDATE_FIELDS = [
   'targetSize',
   'minMembers',
   'maxCapacity',
+  'maxCapacityUnlimited',
   'additionalRequirements',
 ];
 
@@ -373,35 +376,52 @@ const updateGroup = asyncHandler(async (req, res) => {
     update.joinDeadline = d;
   }
 
-  /* ---- membership sizing rules across resulting values ---- */
-  const SIZE_FIELDS = ['targetSize', 'minMembers', 'maxCapacity'];
+  /* ---- membership sizing rules across resulting values ----
+   * Admin has full control (no arbitrary hardcoded caps) subject to:
+   *   1 <= minimum <= target ; target <= maximum (finite) OR unlimited max ;
+   *   maximum (finite) >= current membership ; target >= current membership ;
+   *   no member is ever removed. Allowed on any non-terminal group. */
+  const SIZE_FIELDS = ['targetSize', 'minMembers', 'maxCapacity', 'maxCapacityUnlimited'];
   const touchingSize = SIZE_FIELDS.some((f) => update[f] !== undefined);
   if (touchingSize) {
-    if (group.status !== 'forming') {
+    if (isTerminal(group.status)) {
       const field = SIZE_FIELDS.find((f) => update[f] !== undefined);
-      throw ApiError.badRequest('Validation failed', [{ field, messages: ['Membership sizing can only be changed while the group is recruiting'] }]);
+      throw ApiError.badRequest('Validation failed', [{ field, messages: ['Membership limits cannot be changed on a closed group'] }]);
     }
     const targetSize = update.targetSize ?? group.targetSize;
     const minMembers = update.minMembers ?? group.minMembers ?? targetSize;
-    const maxCapacity = update.maxCapacity ?? group.maxCapacity ?? targetSize;
-    for (const [field, val] of [['targetSize', targetSize], ['minMembers', minMembers], ['maxCapacity', maxCapacity]]) {
+    const unlimited = update.maxCapacityUnlimited ?? group.maxCapacityUnlimited ?? false;
+    const maxCapacity = update.maxCapacity ?? group.maxCapacity ?? targetSize; // finite value retained; ignored when unlimited
+
+    // integer checks (only for provided numeric fields + resulting values)
+    for (const [field, val] of [['targetSize', targetSize], ['minMembers', minMembers]]) {
       if (!Number.isInteger(val)) throw ApiError.badRequest('Validation failed', [{ field, messages: ['Must be a whole number'] }]);
     }
-    if (targetSize < 5 || targetSize > 50) throw ApiError.badRequest('Validation failed', [{ field: 'targetSize', messages: ['Target membership must be a whole number between 5 and 50'] }]);
+    if (targetSize < 1) throw ApiError.badRequest('Validation failed', [{ field: 'targetSize', messages: ['Target membership must be at least 1'] }]);
     if (minMembers < 1) throw ApiError.badRequest('Validation failed', [{ field: 'minMembers', messages: ['Minimum membership must be at least 1'] }]);
-    if (maxCapacity < 1) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity must be at least 1'] }]);
     if (minMembers > targetSize) throw ApiError.badRequest('Validation failed', [{ field: 'minMembers', messages: ['Minimum membership cannot exceed target membership'] }]);
-    if (maxCapacity < targetSize) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity cannot be below target membership'] }]);
-    if (maxCapacity < minMembers) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity cannot be below minimum membership'] }]);
-    // Never reduce capacity below current membership.
-    const floor = Math.max(activeMemberCount, group.memberCount ?? 0);
-    if (maxCapacity < floor || targetSize < floor) {
-      const field = update.maxCapacity !== undefined && maxCapacity < floor ? 'maxCapacity' : 'targetSize';
-      throw ApiError.badRequest('Validation failed', [{ field, messages: [`Cannot reduce membership/capacity below current member count (${floor})`] }]);
+
+    if (!unlimited) {
+      if (!Number.isInteger(maxCapacity)) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity must be a whole number'] }]);
+      if (maxCapacity < 1) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity must be at least 1'] }]);
+      // target cannot exceed a finite maximum
+      if (maxCapacity < targetSize) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity cannot be below target membership'] }]);
+      if (maxCapacity < minMembers) throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: ['Maximum capacity cannot be below minimum membership'] }]);
     }
-    update.targetSize = targetSize;
-    update.minMembers = minMembers;
-    update.maxCapacity = maxCapacity;
+
+    // Never reduce capacity below current membership; never remove members.
+    const floor = Math.max(activeMemberCount, group.memberCount ?? 0);
+    if (targetSize < floor) throw ApiError.badRequest('Validation failed', [{ field: 'targetSize', messages: [`Target membership cannot be reduced below current member count (${floor})`] }]);
+    if (!unlimited && maxCapacity < floor) {
+      throw ApiError.badRequest('Validation failed', [{ field: 'maxCapacity', messages: [`Maximum capacity cannot be reduced below current member count (${floor})`] }]);
+    }
+
+    // $set ONLY fields actually provided (no synthesized normalization),
+    // so independently editing one knob never silently rewrites the others.
+    if (update.targetSize !== undefined) update.targetSize = targetSize;
+    if (update.minMembers !== undefined) update.minMembers = minMembers;
+    if (update.maxCapacityUnlimited !== undefined || unlimited) update.maxCapacityUnlimited = Boolean(unlimited);
+    if (update.maxCapacity !== undefined && !unlimited && Number.isInteger(maxCapacity)) update.maxCapacity = maxCapacity;
   }
 
   // conditional atomic update guarding against concurrent modification
@@ -432,7 +452,8 @@ const updateGroup = asyncHandler(async (req, res) => {
         actualMemberCount: freshCount,
         activeMemberCount: freshCount,
         memberCount: freshCount,
-        progressPercent: fresh.targetSize ? Math.min(100, Math.round((freshCount / fresh.targetSize) * 100)) : 0,
+        progressPercent: membershipInfo(fresh, freshCount).progressPercent,
+        ...membershipInfo(fresh, freshCount),
         editable: adminGroups.editableFields(fresh, freshCount),
       },
       memberOverview: overview,

@@ -185,6 +185,85 @@ describe('Admin groups module', () => {
     expect(res.status).toBe(200);
   });
 
+  /* ------------------- admin full control over membership limits ------------------- */
+  it('no arbitrary hardcoded membership caps; min<=target<=max; persisted', async () => {
+    const creator = await register('buyer');
+    const g = await createGroup(creator, { targetSize: 5 });
+    const agent = as(admin);
+    const url = `/api/admin/groups/${g._id}`;
+
+    // increase target + capacity well beyond old hardcoded 50
+    let res = await agent.patch(url).send({ targetSize: 120, maxCapacity: 500 });
+    expect(res.status).toBe(200);
+    let fresh = await Group.findById(g._id).lean();
+    expect(fresh.targetSize).toBe(120);
+    expect(fresh.maxCapacity).toBe(500);
+    // effective minimum can't exceed target
+    expect(res.body.data.group.minimumMembers).toBeLessThanOrEqual(fresh.targetSize);
+
+    // reduce when compatible (>= current membership=1, min<=target<=max)
+    res = await agent.patch(url).send({ targetSize: 8, minMembers: 2, maxCapacity: 10 });
+    expect(res.status).toBe(200);
+    fresh = await Group.findById(g._id).lean();
+    expect(fresh.targetSize).toBe(8);
+    expect(fresh.minMembers).toBe(2);
+    expect(fresh.maxCapacity).toBe(10);
+    expect(res.body.data.group.progressPercent).toBeDefined();
+    expect(res.body.data.group.maximum).toBe(10);
+    expect(res.body.data.group.minimum).toBe(2);
+    expect(res.body.data.group.target).toBe(8);
+
+    // ordering violations
+    expect((await agent.patch(url).send({ minMembers: 99 })).status).toBe(400); // min>target
+    expect((await agent.patch(url).send({ maxCapacity: 3 })).status).toBe(400); // max<target
+    // not reduce max below current membership
+    expect((await agent.patch(url).send({ maxCapacity: 1 })).status).toBe(400);
+    // no arbitrary hardcoded max
+    expect((await agent.patch(url).send({ maxCapacity: 100000 })).status).toBe(200);
+  });
+
+  it('unlimited capacity: no max rejection, tracks actual, switchable, persisted', async () => {
+    const creator = await register('buyer', { city: 'Mumbai', state: 'Maharashtra' });
+    const g = await createGroup(creator, { targetSize: 5 });
+    const agent = as(admin);
+    const url = `/api/admin/groups/${g._id}`;
+
+    // enable unlimited
+    let res = await agent.patch(url).send({ maxCapacityUnlimited: true });
+    expect(res.status).toBe(200);
+    expect(res.body.data.group.unlimited).toBe(true);
+    expect(res.body.data.group.maximum).toBeNull();
+    expect(res.body.data.group.maximumLabel).toBe('Unlimited');
+    let fresh = await Group.findById(g._id).lean();
+    expect(fresh.maxCapacityUnlimited).toBe(true);
+
+    // no artificial max rejection on membership editing while unlimited
+    res = await agent.patch(url).send({ maxCapacityUnlimited: true, targetSize: 1000 });
+    expect(res.status).toBe(200);
+    fresh = await Group.findById(g._id).lean();
+    expect(fresh.targetSize).toBe(1000);
+
+    // switch back to a finite max (>= current membership + >= target... hmm target=1000)
+    res = await agent.patch(url).send({ maxCapacityUnlimited: false, targetSize: 5, maxCapacity: 50 });
+    expect(res.status).toBe(200);
+    fresh = await Group.findById(g._id).lean();
+    expect(fresh.maxCapacityUnlimited).toBe(false);
+    expect(fresh.maxCapacity).toBe(50);
+    expect(fresh.targetSize).toBe(5);
+  });
+
+  it('searches creator email', async () => {
+    const creator = await register('buyer', { name: 'Email Search', email: `findme-${uid()}@example.com` });
+    const g = await createGroup(creator);
+    const email = creator.email;
+    const r = await as(admin).get(`/api/admin/groups?search=${encodeURIComponent(email.split('@')[0])}`);
+    expect(r.body.meta.total).toBeGreaterThanOrEqual(1);
+    expect(r.body.data.some((x) => x._id === g._id)).toBe(true);
+    // full email match
+    const r2 = await as(admin).get(`/api/admin/groups?search=${encodeURIComponent(email)}`);
+    expect(r2.body.data.some((x) => x._id === g._id)).toBe(true);
+  });
+
   /* -------------------------------- search -------------------------------- */
   it('searches case-insensitive partial match on title, creator, manufacturer, model, variant', async () => {
     const creator = await register('buyer', { name: 'Priya Sharma', city: 'Pune', state: 'Maharashtra' });
@@ -396,12 +475,12 @@ describe('Admin groups module', () => {
     expect((await agent.patch(url).send({ joinDeadline: 'not-a-date' })).status).toBe(400);
     // deadline in the past for recruiting group
     expect((await agent.patch(url).send({ joinDeadline: new Date(Date.now() - 86400000).toISOString() })).status).toBe(400);
-    // capacity below current membership (2 active members, min 5)
+    // capacity below current membership (2 active members)
     expect((await agent.patch(url).send({ targetSize: 1 })).status).toBe(400);
+    expect((await agent.patch(url).send({ maxCapacity: 1 })).status).toBe(400);
+    // 4 >= current membership(2), no artificial min-5 -> allowed now
     const r = await agent.patch(url).send({ targetSize: 4 });
-    // targetSize must remain >= current membership... current membership=2 but min 5; 4 ok?
-    // NOTE: model minimum is 5 for targetSize
-    expect(r.status).toBe(400); // 4 < model minimum 5
+    expect(r.status).toBe(200);
     // no arbitrary status change
     const s = await agent.patch(url).send({ status: 'completed' });
     // status is not an editable field; schema strips it -> 'No editable fields provided'
@@ -421,26 +500,34 @@ describe('Admin groups module', () => {
     await as(m1).post(`/api/groups/${g._id}/join`);
     await as(m2).post(`/api/groups/${g._id}/join`); // 3 active members, target 5, still forming
 
-    const res = await as(admin).patch(`/api/admin/groups/${g._id}`).send({ targetSize: 3 });
-    // targetSize=3 is below model min 5 anyway; also reducing below... here ==membership
+    // targetSize=3 equals current membership(3)... but reducing maximum capacity below current is blocked
+    const res = await as(admin).patch(`/api/admin/groups/${g._id}`).send({ maxCapacity: 2 });
     expect(res.status).toBe(400);
+    // reducing target below current membership is also blocked
+    const res2 = await as(admin).patch(`/api/admin/groups/${g._id}`).send({ targetSize: 2 });
+    expect(res2.status).toBe(400);
     const fresh = await Group.findById(g._id).lean();
     expect(fresh.targetSize).toBe(5);
   });
 
-  it('blocks targetSize editing after group leaves recruiting, past deadline for recruiting only', async () => {
+it('membership limits editable on non-terminal groups; joining deadline only while recruiting', async () => {
     const creator = await register('buyer');
     const g = await createGroup(creator);
     // move to locked
     await Group.updateOne({ _id: g._id }, { status: 'locked' });
+    // member count=1, locked; membership sizing still allowed when lifecycle allows; target>=current
     const lockedRes = await as(admin).patch(`/api/admin/groups/${g._id}`).send({ targetSize: 9 });
-    expect(lockedRes.status).toBe(400);
+    expect(lockedRes.status).toBe(200);
     // joining deadline editing not allowed once locked
     const dl = await as(admin).patch(`/api/admin/groups/${g._id}`).send({ joinDeadline: new Date(Date.now() + 999999999).toISOString() });
     expect(dl.status).toBe(400);
     // but metadata still editable
     const okRes = await as(admin).patch(`/api/admin/groups/${g._id}`).send({ description: 'still editable' });
     expect(okRes.status).toBe(200);
+    // terminal group cannot change membership
+    await Group.updateOne({ _id: g._id }, { status: 'cancelled' });
+    const term = await as(admin).patch(`/api/admin/groups/${g._id}`).send({ targetSize: 12 });
+    expect(term.status).toBe(400);
   });
 
   /* -------------------------------- delete -------------------------------- */

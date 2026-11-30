@@ -49,7 +49,8 @@ async function buildAdminGroupFilter({ status, search }) {
     const rx = new RegExp(escapeRegex(term), 'i');
 
     const [creatorIds, manufacturerIds] = await Promise.all([
-      User.find({ name: rx }).distinct('_id'),
+      // match creator by name OR email
+      User.find({ $or: [{ name: rx }, { email: rx }] }).distinct('_id'),
       Manufacturer.find({ name: rx }).distinct('_id'),
     ]);
 
@@ -386,9 +387,10 @@ function editableFields(group, activeMemberCount) {
     expectedPurchaseTimeframe: notDeleted,
     additionalRequirements: notDeleted,
     joinDeadline: notDeleted && recruiting,
-    targetSize: notDeleted && recruiting,
-    minMembers: notDeleted && recruiting,
-    maxCapacity: notDeleted && recruiting,
+    targetSize: notDeleted && !TERMINAL_GROUP_STATUSES.includes(status),
+    minMembers: notDeleted && !TERMINAL_GROUP_STATUSES.includes(status),
+    maxCapacity: notDeleted && !TERMINAL_GROUP_STATUSES.includes(status),
+    maxCapacityUnlimited: notDeleted && !TERMINAL_GROUP_STATUSES.includes(status),
     // immutable + never editable through this API:
     vehicle: false,
     status: false,

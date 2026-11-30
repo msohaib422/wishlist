@@ -27,7 +27,7 @@ export default function GroupActionsMenu({ group, onView, onEdit, onDelete, onFo
           aria-label={`Actions for ${name}`}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            'grid h-9 w-9 place-items-center rounded-lg border border-transparent text-muted transition hover:border-line hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40',
+            'grid h-8 w-8 place-items-center rounded-lg border border-transparent text-muted transition hover:border-line hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40',
             open && 'border-line bg-canvas text-ink'
           )}
         >
@@ -37,11 +37,16 @@ export default function GroupActionsMenu({ group, onView, onEdit, onDelete, onFo
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
+          side="bottom"
           sideOffset={6}
           collisionPadding={8}
+          avoidCollisions
+          sticky="always"
+          hideWhenDetached={false}
           onClick={(e) => e.stopPropagation()}
           onCloseAutoFocus={(e) => e.preventDefault()}
-          className="z-50 min-w-[190px] rounded-xl border border-line bg-surface p-1.5 shadow-xl shadow-ink/10 animate-fade-up"
+          style={{ maxHeight: 'var(--radix-dropdown-menu-content-available-height, 80vh)' }}
+          className="z-[100] min-w-[190px] overflow-y-auto rounded-xl border border-line bg-surface p-1.5 shadow-xl shadow-ink/10"
         >
           <DropdownMenu.Label className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">
             Group actions

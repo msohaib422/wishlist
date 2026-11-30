@@ -17,9 +17,10 @@ const schema = z.object({
   state: z.string().trim().max(80, 'State is too long').optional().or(z.literal('')),
   joinDeadline: z.string().optional().or(z.literal('')),
   expectedPurchaseTimeframe: z.string().trim().max(200, 'Too long').optional().or(z.literal('')),
-  targetSize: z.coerce.number().int('Whole number').min(5, 'Target membership must be at least 5').max(50, 'Target membership is at most 50').optional(),
-  minMembers: z.coerce.number().int('Whole number').min(1, 'Minimum membership must be at least 1').max(50).optional(),
-  maxCapacity: z.coerce.number().int('Whole number').min(1, 'Maximum capacity must be at least 1').max(50).optional(),
+  targetSize: z.coerce.number().int('Whole number').min(1, 'Target members must be at least 1').optional(),
+  minMembers: z.coerce.number().int('Whole number').min(1, 'Minimum members must be at least 1').optional(),
+  maxCapacity: z.preprocess((v) => (v === '' || v === null || v === undefined ? undefined : v), z.coerce.number().int('Whole number').min(1, 'Maximum members must be at least 1').optional()),
+  maxCapacityUnlimited: z.boolean().optional(),
   additionalRequirements: z.string().trim().max(1200, 'Too long').optional().or(z.literal('')),
 })
 
@@ -40,10 +41,12 @@ export default function GroupEditModal({ open, onOpenChange, group, activeMember
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isDirty, dirtyFields },
     setError,
     clearErrors,
   } = useForm({ resolver: zodResolver(schema), defaultValues: {} })
+  const unlimitedChecked = Boolean(watch('maxCapacityUnlimited'))
 
   useEffect(() => {
     if (group && open) {
@@ -54,9 +57,10 @@ export default function GroupEditModal({ open, onOpenChange, group, activeMember
         state: group.state || '',
         joinDeadline: toLocalInput(group.joinDeadline),
         expectedPurchaseTimeframe: group.expectedPurchaseTimeframe || '',
-        targetSize: group.targetSize ?? 5,
-        minMembers: group.minMembers ?? group.minimumMembers ?? group.targetSize ?? 5,
-        maxCapacity: group.maxCapacity ?? group.targetSize ?? 5,
+        targetSize: group.targetSize ?? group.target ?? 5,
+        minMembers: group.minMembers ?? group.minimumMembers ?? group.minimum ?? group.targetSize ?? 5,
+        maxCapacity: group.maxCapacity ?? group.maximum ?? group.targetSize ?? 5,
+        maxCapacityUnlimited: Boolean(group.maxCapacityUnlimited ?? group.unlimited ?? false),
         additionalRequirements: group.additionalRequirements || '',
       })
       setServerError('')
@@ -74,6 +78,7 @@ export default function GroupEditModal({ open, onOpenChange, group, activeMember
         if (k === 'targetSize' && !editable.targetSize) continue
         if (k === 'minMembers' && !editable.minMembers) continue
         if (k === 'maxCapacity' && !editable.maxCapacity) continue
+        if (k === 'maxCapacityUnlimited' && !editable.maxCapacityUnlimited) continue
         payload[k] = values[k]
       }
       if (payload.joinDeadline) payload.joinDeadline = new Date(payload.joinDeadline).toISOString()
@@ -169,48 +174,58 @@ export default function GroupEditModal({ open, onOpenChange, group, activeMember
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input
-            label="Target membership"
-            type="number"
-            min={memberFloor >= 5 ? memberFloor : 5}
-            max={50}
-            step={1}
-            disabled={editable.targetSize === false}
-            error={errors.targetSize?.message}
-            hint={editable.targetSize === false ? 'Can only be changed while recruiting.' : `Cannot be reduced below current membership (${activeMemberCount}).`}
-            {...register('targetSize')}
-          />
-          <div className="rounded-xl border border-line bg-canvas/60 px-3.5 py-2.5">
-            <p className="text-xs font-semibold text-ink-soft">Current membership</p>
-            <p className="mt-1 text-sm font-bold text-ink">{activeMemberCount} member{activeMemberCount === 1 ? '' : 's'}</p>
-            <p className="mt-0.5 text-xs text-muted">Capacity cannot drop below current membership.</p>
+        {/* Membership limits — full admin control, no arbitrary caps */}
+        <div className="rounded-2xl border border-line bg-canvas/40 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">Membership limits</p>
+            <span className="rounded-lg bg-surface px-2.5 py-1 text-[11px] font-medium text-muted">
+              Current: {activeMemberCount} member{activeMemberCount === 1 ? '' : 's'}
+            </span>
           </div>
-        </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Input
+              label="Minimum members"
+              type="number"
+              min={1}
+              step={1}
+              disabled={editable.minMembers === false}
+              error={errors.minMembers?.message}
+              hint="Cannot exceed target."
+              {...register('minMembers')}
+            />
+            <Input
+              label="Target members"
+              type="number"
+              min={memberFloor >= 1 ? memberFloor : 1}
+              step={1}
+              disabled={editable.targetSize === false}
+              error={errors.targetSize?.message}
+              hint={editable.targetSize === false ? 'Cannot be changed on a closed group.' : `Cannot be reduced below current membership (${activeMemberCount}).`}
+              {...register('targetSize')}
+            />
+            <Input
+              label="Maximum members"
+              type="number"
+              min={memberFloor >= 1 ? memberFloor : 1}
+              step={1}
+              disabled={editable.maxCapacity === false || unlimitedChecked}
+              error={errors.maxCapacity?.message}
+              hint={unlimitedChecked ? 'Unlimited capacity enabled.' : `Cannot be reduced below current membership (${activeMemberCount}).`}
+              {...register('maxCapacity')}
+            />
+          </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input
-            label="Minimum membership"
-            type="number"
-            min={1}
-            max={50}
-            step={1}
-            disabled={editable.minMembers === false}
-            error={errors.minMembers?.message}
-            hint="Minimum members required to proceed. Cannot exceed target."
-            {...register('minMembers')}
-          />
-          <Input
-            label="Maximum capacity"
-            type="number"
-            min={1}
-            max={50}
-            step={1}
-            disabled={editable.maxCapacity === false}
-            error={errors.maxCapacity?.message}
-            hint={`Cannot be reduced below current membership (${activeMemberCount}).`}
-            {...register('maxCapacity')}
-          />
+          <label className="mt-3 flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-ink-soft">
+            <input
+              type="checkbox"
+              disabled={editable.maxCapacityUnlimited === false}
+              {...register('maxCapacityUnlimited', { onChange: (e) => { if (e.target.checked) clearErrors('maxCapacity') } })}
+              className="mt-0.5 h-4 w-4 rounded border-line text-accent focus:ring-accent/30"
+            />
+            <span><span className="font-semibold text-ink">Unlimited capacity</span> — do not reject additional eligible members due to a maximum. Actual membership is still tracked.</span>
+          </label>
+
+          <p className="mt-2.5 text-[11px] text-muted">Rules: minimum ≤ target ≤ maximum (finite) or unlimited maximum; maximum can never be reduced below current membership; no members are removed when limits change.</p>
         </div>
 
         <Textarea label="Additional requirements" rows={3} error={errors.additionalRequirements?.message} {...register('additionalRequirements')} />

@@ -1,5 +1,5 @@
 import { Badge } from '../../../components/ui/Badge'
-import { statusTone, titleCase } from '../../../lib/utils'
+import { cn, statusTone, titleCase } from '../../../lib/utils'
 
 /**
  * Single rendering point for group lifecycle status.
@@ -18,8 +18,8 @@ export function groupStatusTone(status, statuses) {
 
 export default function GroupStatusBadge({ status, statuses, className }) {
   return (
-    <Badge tone={groupStatusTone(status, statuses)} className={className}>
-      {groupStatusLabel(status, statuses)}
+    <Badge tone={groupStatusTone(status, statuses)} className={cn("max-w-full overflow-hidden", className)}>
+      <span className="truncate">{groupStatusLabel(status, statuses)}</span>
     </Badge>
   )
 }

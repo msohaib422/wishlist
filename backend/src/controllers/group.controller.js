@@ -7,6 +7,7 @@ const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { compatibility, isActiveMember, hasEverBeenMember, lockGroup } = require('../services/group.service');
+const { effectiveMaxCapacity } = require('../utils/membership');
 const { progress: votingProgress } = require('../services/voting.service');
 
 const GROUP_POPULATE = [
@@ -139,7 +140,8 @@ const join = asyncHandler(async (req, res) => {
   if (!group) throw ApiError.notFound('Group not found');
   if (group.status !== 'forming') throw ApiError.badRequest('This group is no longer accepting members');
   if (group.joinDeadline.getTime() <= Date.now()) throw ApiError.badRequest('The joining deadline has passed');
-  if (group.memberCount >= group.targetSize) throw ApiError.badRequest('This group is already full');
+  const capacity = effectiveMaxCapacity(group); // null = unlimited
+  if (capacity != null && group.memberCount >= capacity) throw ApiError.badRequest('This group is already full');
 
   const c = compatibility(req.user, group);
   if (!c.compatible) throw ApiError.forbidden(`You are not compatible with this group: ${c.reasons.join(', ')}`);
@@ -147,8 +149,9 @@ const join = asyncHandler(async (req, res) => {
     throw ApiError.conflict('You have already joined or left this group');
   }
 
+  const capMatch = capacity == null ? {} : { memberCount: { $lt: capacity } };
   const updated = await Group.findOneAndUpdate(
-    { _id: group._id, status: 'forming', joinDeadline: { $gt: new Date() }, memberCount: { $lt: group.targetSize } },
+    { _id: group._id, status: 'forming', joinDeadline: { $gt: new Date() }, ...capMatch },
     { $inc: { memberCount: 1 } },
     { new: true }
   );
@@ -168,7 +171,8 @@ const join = asyncHandler(async (req, res) => {
     text: `${req.user.name} joined the group. ${updated.memberCount}/${updated.targetSize} members.`,
   });
 
-  if (updated.memberCount >= updated.targetSize) await lockGroup(updated);
+  const lockAt = effectiveMaxCapacity(updated); // null = unlimited -> no count-based lock
+  if (lockAt != null && updated.memberCount >= lockAt) await lockGroup(updated);
 
   return ok(res, { groupId: String(group._id), memberCount: updated.memberCount }, 'Joined the group successfully');
 });

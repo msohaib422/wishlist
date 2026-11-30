@@ -20,15 +20,21 @@ const RECRUITING_GROUP_STATUSES = ['forming'];
  * Keys must exactly match GROUP_STATUS.
  */
 const GROUP_STATUS_META = {
-  forming: { label: 'Recruiting', tone: 'info', description: 'Accepting members until the joining deadline or target is reached.' },
-  locked: { label: 'Target Reached', tone: 'warning', description: 'Target met; dealer negotiations and quotations are open.' },
+  forming: { label: 'Forming', tone: 'info', description: 'Accepting members until the joining deadline or target is reached.' },
+  locked: { label: 'Locked', tone: 'warning', description: 'Target met; dealer negotiations and quotations are open.' },
   voting: { label: 'Voting', tone: 'info', description: 'Members are voting on submitted dealer quotations.' },
   deal_selected: { label: 'Deal Selected', tone: 'success', description: 'A winning quotation was selected; purchases are in progress.' },
   completed: { label: 'Completed', tone: 'success', description: 'All member purchases are verified.' },
   expired: { label: 'Expired', tone: 'muted', description: 'Joining deadline passed without reaching the target.' },
   cancelled: { label: 'Cancelled', tone: 'danger', description: 'Group was cancelled; history is preserved.' },
-  no_deal: { label: 'Negotiation Failed', tone: 'danger', description: 'Closed without a selected deal.' },
+  no_deal: { label: 'No Deal', tone: 'danger', description: 'Closed without a selected deal.' },
 };
+
+/**
+ * Display order for canonical statuses in filters/badges. Keys are exactly
+ * GROUP_STATUS — no additional statuses are introduced.
+ */
+const GROUP_STATUS_ORDER = ['forming', 'locked', 'voting', 'deal_selected', 'completed', 'no_deal', 'expired', 'cancelled'];
 
 /**
  * Input aliases (human names) -> canonical keys. NOT additional statuses:
@@ -66,7 +72,31 @@ function groupStatusMeta(status) {
 }
 
 function groupStatuses() {
-  return GROUP_STATUS.map((key) => ({ key, value: key, ...groupStatusMeta(key), terminal: isTerminal(key) }));
+  // canonical keys in requirement display order; no synthetic statuses
+  const keys = GROUP_STATUS_ORDER.filter((k) => GROUP_STATUS.includes(k));
+  for (const k of GROUP_STATUS) if (!keys.includes(k)) keys.push(k);
+  return keys.map((key) => ({ key, value: key, canonicalKey: key, ...groupStatusMeta(key), terminal: isTerminal(key) }));
+}
+
+/** Requirement-style synonyms for the status filter UI; map to canonical keys. */
+const FILTER_SYNONYMS = [
+  { label: 'Recruiting', value: 'recruiting', canonicalKey: 'forming' },
+  { label: 'Target Reached', value: 'target_reached', canonicalKey: 'locked' },
+  { label: 'Negotiating', value: 'negotiating', canonicalKey: 'locked' },
+  { label: 'Voting', value: 'voting', canonicalKey: 'voting' },
+  { label: 'Deal Selected', value: 'deal_selected', canonicalKey: 'deal_selected' },
+  { label: 'Purchase in Progress', value: 'purchase_in_progress', canonicalKey: 'deal_selected' },
+  { label: 'Completed', value: 'completed', canonicalKey: 'completed' },
+  { label: 'Expired', value: 'expired', canonicalKey: 'expired' },
+  { label: 'Cancelled', value: 'cancelled', canonicalKey: 'cancelled' },
+  { label: 'Negotiation Failed', value: 'negotiation_failed', canonicalKey: 'no_deal' },
+];
+
+/**
+ * Canonical app statuses (no duplicate definitions in storage).
+ */
+function statusFilters() {
+  return groupStatuses().map((s) => ({ key: s.key, value: s.key, label: s.label, canonicalKey: s.key, terminal: s.terminal }));
 }
 
 module.exports = {
@@ -74,9 +104,12 @@ module.exports = {
   TERMINAL_GROUP_STATUSES,
   RECRUITING_GROUP_STATUSES,
   GROUP_STATUS_META,
+  GROUP_STATUS_ORDER,
   GROUP_STATUS_ALIASES,
   canonicalStatus,
   isTerminal,
   groupStatusMeta,
   groupStatuses,
+  statusFilters,
+  FILTER_SYNONYMS,
 };

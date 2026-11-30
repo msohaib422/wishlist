@@ -126,9 +126,9 @@ export default function GroupDetailsModal({ open, onOpenChange, groupId, statuse
               <Field label="Joining deadline (group deadline)" value={formatDateTime(group.joinDeadline)} icon={Clock} />
               <Field label="Expected purchase timeframe" value={group.expectedPurchaseTimeframe || null} icon={Clock} />
               <Field label="Purchase deadline" value={group.purchaseDeadline ? formatDateTime(group.purchaseDeadline) : null} icon={Clock} />
-              <Field label="Minimum membership" value={group.minimumMembers ?? group.targetSize} icon={Users} />
-              <Field label="Target membership" value={group.targetMembers ?? group.targetSize} icon={Target} />
-              <Field label="Maximum capacity" value={group.maxCapacity ?? group.targetSize} icon={Users} />
+              <Field label="Minimum members" value={group.minimum ?? group.minimumMembers ?? group.targetSize} icon={Users} />
+              <Field label="Target members" value={group.target ?? group.targetMembers ?? group.targetSize} icon={Target} />
+              <Field label="Maximum members" value={(group.unlimited ?? group.maxCapacityUnlimited) ? 'Unlimited' : (group.maximum ?? group.maxCapacity ?? group.targetSize)} icon={Users} />
               <Field label="Current membership" value={`${activeMemberCount} member${activeMemberCount === 1 ? '' : 's'}`} icon={UserCheck} />
               <Field label="Additional requirements" value={group.additionalRequirements || null} icon={ShieldCheck} />
               <Field label="Voting round" value={group.votingRound ?? 1} icon={Info} />
@@ -167,9 +167,9 @@ export default function GroupDetailsModal({ open, onOpenChange, groupId, statuse
               <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">No members found.</p>
             ) : (
               <>
-                {group.targetSize && (
+                {(group.target ?? group.targetSize) && (
                   <div className="mb-3">
-                    <Progress value={group.progressPercent ?? 0} label={`Membership ${activeMemberCount}/${group.targetSize}`} />
+                    <Progress value={group.progressPercent ?? 0} label={`Membership ${activeMemberCount}/${group.target ?? group.targetSize}`} />
                   </div>
                 )}
                 <div className="overflow-hidden rounded-xl border border-line">

@@ -301,9 +301,10 @@ const adminGroupUpdateSchema = z
     state: z.string().trim().max(80).optional(),
     joinDeadline: z.coerce.date().optional(),
     expectedPurchaseTimeframe: z.string().trim().max(200).optional(),
-    targetSize: z.coerce.number().int().min(5, 'Target membership must be at least 5').max(50).optional(),
-    minMembers: z.coerce.number().int().min(1, 'Minimum membership must be at least 1').max(50).optional(),
-    maxCapacity: z.coerce.number().int().min(1, 'Maximum capacity must be at least 1').max(50).optional(),
+    targetSize: z.coerce.number().int().min(1, 'Target membership must be at least 1').optional(),
+    minMembers: z.coerce.number().int().min(1, 'Minimum membership must be at least 1').optional(),
+    maxCapacity: z.coerce.number().int().min(1, 'Maximum capacity must be at least 1').optional(),
+    maxCapacityUnlimited: z.boolean().optional(),
     additionalRequirements: z.string().trim().max(1200).optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'No editable fields provided' });

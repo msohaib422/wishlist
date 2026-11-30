@@ -38,6 +38,8 @@ export default function AdminGroupsPage() {
     staleTime: 5 * 60 * 1000,
   })
   const statuses = statusesQuery.data?.data?.statuses || []
+  // canonical statuses only (no synthetic filter aliases); used for dropdown + badges
+  const statusFilters = statuses
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['admin-groups', page, search, status],
@@ -79,14 +81,14 @@ export default function AdminGroupsPage() {
         description="Browse every buying group, verify real membership, inspect full history, edit permitted details, safely archive, or force-cancel groups that violate policy."
       />
 
-      {/* toolbar */}
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-md">
+      {/* toolbar: search + status filter beside each other */}
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-stretch">
+        <div className="relative w-full flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search group, creator, manufacturer, model or variant…"
+            placeholder="Search groups..."
             aria-label="Search groups"
             className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
@@ -96,20 +98,18 @@ export default function AdminGroupsPage() {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-3">
-          <div className="relative w-full sm:w-56">
-            <Filter className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="h-11 pl-10 text-sm">
-              <option value="">All statuses</option>
-              {statuses.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-            </Select>
-          </div>
-          {activeFilters && (
-            <button type="button" onClick={() => { clearSearch(); setStatus('') }} className="h-11 shrink-0 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-muted transition hover:border-ink/30 hover:text-ink">
-              Reset
-            </button>
-          )}
+        <div className="relative w-full sm:w-56">
+          <Filter className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="h-11 pl-10 text-sm">
+            <option value="">All Statuses</option>
+            {statusFilters.map((s) => <option key={s.key ?? s.value} value={s.value ?? s.key}>{s.label}</option>)}
+          </Select>
         </div>
+        {activeFilters && (
+          <button type="button" onClick={() => { clearSearch(); setStatus('') }} className="h-11 shrink-0 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-muted transition hover:border-ink/30 hover:text-ink">
+            Reset
+          </button>
+        )}
       </div>
 
       {/* summary line */}
