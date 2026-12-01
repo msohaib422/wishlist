@@ -31,14 +31,15 @@ const EMPTY_FILTERS = {
   groupStatus: '', location: '', activeBuyingGroups: '', flagged: '',
 }
 
-function Stat({ label, value, icon: Icon, active, onClick, tone = 'ink' }) {
+function Stat({ label, value, icon: Icon, active, onClick, tone = 'ink', hint }) {
   return (
-    <button type="button" onClick={onClick} className={`rounded-2xl border bg-surface p-4 text-left transition hover:border-ink/30 ${active ? 'border-ink ring-2 ring-ink/10' : 'border-line'}`}>
+    <button type="button" onClick={onClick} title={hint} className={`rounded-2xl border bg-surface p-4 text-left transition hover:border-ink/30 ${active ? 'border-ink ring-2 ring-ink/10' : 'border-line'}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold uppercase tracking-wide text-muted">{label}</span>
         {Icon && <Icon className={`h-4 w-4 ${tone === 'danger' ? 'text-danger' : tone === 'success' ? 'text-emerald-600' : 'text-muted'}`} />}
       </div>
       <p className="mt-2 text-2xl font-extrabold text-ink">{value}</p>
+      {hint && <p className="mt-1 text-[10px] font-normal leading-tight text-muted">{hint}</p>}
     </button>
   )
 }
@@ -154,7 +155,7 @@ function ComparisonModal({ open, onOpenChange, groupId, selected, offers }) {
                   {fields.map((f) => {
                     const vals = c.offers.map((o) => (f === 'dealer' ? o.dealer?.businessName : f === 'dealerVerification' ? o.dealer?.verificationStatus : o[f]))
                     const differ = new Set(vals.map((v) => JSON.stringify(v ?? null))).size > 1
-                    return <tr key={f} className={differ ? 'bg-accent/5' : ''}><td className="px-3 py-2 font-semibold text-ink">{titleCase(f)}</td>{vals.map((v, i) => <td key={i} className="px-3 py-2 text-ink-soft">{v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('en-IN') : String(v)}</td>)}</tr>
+                    return <tr key={f} className={differ ? 'bg-accent/5' : ''}><td className="px-3 py-2 font-semibold text-ink">{titleCase(f)}</td>{vals.map((v, i) => <td key={i} className="px-3 py-2 text-ink-soft">{v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v)}</td>)}</tr>
                   })}
                   <tr><td className="px-3 py-2 font-semibold text-ink">Mandatory charges</td>{c.offers.map((o, i) => <td key={i} className="px-3 py-2">{o.totalPayableInfo?.mandatoryCharges ?? 0}</td>)}</tr>
                   <tr><td className="px-3 py-2 font-semibold text-ink">Total payable</td>{c.offers.map((o, i) => <td key={i} className="px-3 py-2 font-bold text-ink">{o.totalPayableInfo?.totalPayable ?? '—'}</td>)}</tr>
@@ -255,7 +256,7 @@ export default function AdminOffersPage() {
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search group, group ID, vehicle, dealer, dealer email, quotation ID…" aria-label="Search quotations" className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="search Quotations" aria-label="Search quotations" className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20" />
             {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="absolute right-2.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><X className="h-4 w-4" /></button>}
           </div>
           <div className="w-full sm:w-52">
@@ -349,7 +350,7 @@ export default function AdminOffersPage() {
                         <p className="truncate text-[13px] font-medium text-ink" title={o.dealer?.businessName}>{o.dealer?.businessName || 'Dealer'}</p>
                         <p className="mt-0.5"><Badge tone={o.dealer?.verificationStatus === 'verified' ? 'success' : o.dealer?.verificationStatus === 'rejected' || o.dealer?.verificationStatus === 'suspended' ? 'danger' : 'warning'}>{titleCase(o.dealer?.verificationStatus || 'unknown')}</Badge></p>
                       </td>
-                      <td className="overflow-hidden px-3 py-3.5 font-bold text-ink">{formatINR(o.finalPrice, false)}<span className="block truncate text-[10px] font-normal text-muted">{o.currency || 'INR'}</span></td>
+                      <td className="overflow-hidden px-3 py-3.5 font-bold text-ink">{formatINR(o.finalPrice, false)}<span className="block truncate text-[10px] font-normal text-muted">{o.currency || 'PKR'}</span></td>
                       <td className="overflow-hidden px-3 py-3.5 text-[12px] text-ink-soft">{PRICE_TYPE_LABEL[o.priceType] || 'Not specified'}</td>
                       <td className="overflow-hidden px-3 py-3.5 text-[12px] text-ink-soft">{o.deliveryDays != null ? `${o.deliveryDays}d` : '—'}<span className="block truncate text-[10px] text-muted">{AVAILABILITY_LABEL[o.availability] || ''}</span></td>
                       <td className="overflow-hidden px-3 py-3.5 text-[12px] font-semibold text-ink">v{o.currentRevision || (o.revisionCount || 0) + 1}</td>
@@ -402,7 +403,7 @@ export default function AdminOffersPage() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <Stat label="Submitted" value={analytics.totalQuotationsSubmitted ?? 0} />
           <Stat label="Revisions" value={analytics.totalRevisions ?? 0} />
-          <Stat label="Avg / group" value={analytics.averageQuotationsPerGroup != null ? analytics.averageQuotationsPerGroup.toFixed(1) : '—'} />
+          <Stat label="Avg. Quotations / Group" value={analytics.averageQuotationsPerGroup != null ? analytics.averageQuotationsPerGroup.toFixed(1) : '—'} hint="Average number of dealer quotations received per buying group." />
           <Stat label="Active dealers" value={analytics.activeDealerParticipation ?? 0} />
           <Stat label="Avg price" value={analytics.averageFinalPrice != null ? formatINR(Math.round(analytics.averageFinalPrice)) : '—'} />
           <Stat label="Avg discount" value={analytics.averageDiscount != null ? formatINR(Math.round(analytics.averageDiscount)) : '—'} />

@@ -70,7 +70,7 @@ function totalPayableInfo(o) {
     optionalCharges: Number(o.optionalCharges || 0),
     totalPayable: value,
     totalPayableSource: explicit != null ? 'explicit_total' : (onRoad != null ? 'on_road_price' : (mandatory ? 'calculated_with_mandatory_charges' : 'base_price_no_extra_charges')),
-    currency: o.currency || 'INR',
+    currency: o.currency || 'PKR',
     note: 'Purchase workflow uses finalPrice per unit; this total is for oversight and does not create payment processing.',
   };
 }
@@ -295,7 +295,7 @@ async function analytics(q = {}) {
   const groups = new Set(offers.map((o) => String(o.group)));
   const dealers = new Set(offers.map((o) => String(o.dealer)));
   // Never average monetary values across incompatible currencies.
-  const currencies = [...new Set(offers.map((o) => o.currency || 'INR'))];
+  const currencies = [...new Set(offers.map((o) => o.currency || 'PKR'))];
   const singleCurrency = currencies.length === 1 ? currencies[0] : null;
   const pricedOffers = singleCurrency ? offers : [];
   const prices = pricedOffers.map((o) => Number(o.finalPrice)).filter(Number.isFinite);

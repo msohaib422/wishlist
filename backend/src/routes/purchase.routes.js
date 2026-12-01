@@ -1,9 +1,17 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/purchase.controller');
 const { protect, authorize, requireVerifiedDealer } = require('../middleware/auth');
-const { uploadImage } = require('../middleware/upload');
+const { uploadDocument, uploadDocuments } = require('../middleware/upload');
 const validate = require('../middleware/validate');
-const { idParam, groupIdParam, purchaseInitiateSchema, purchaseEvidenceSchema, purchaseStatusUpdateSchema, purchaseCancelSchema } = require('../utils/validators');
+const {
+  idParam,
+  groupIdParam,
+  purchaseInitiateSchema,
+  purchaseEvidenceSchema,
+  purchaseStatusUpdateSchema,
+  purchaseCancelSchema,
+  purchaseDecisionReasonSchema,
+} = require('../utils/validators');
 
 router.use(protect);
 
@@ -13,16 +21,24 @@ router.get('/mine', ctrl.myPurchases);
 router.get('/dealer/list', requireVerifiedDealer, ctrl.dealerPurchases);
 router.get('/admin/list', authorize('admin'), ctrl.adminList);
 
-/* Buyer */
+/* Buyer / shared */
 router.get('/:id', validate(idParam, 'params'), ctrl.getById);
-router.post('/:id/evidence', validate(idParam, 'params'), uploadImage, validate(purchaseEvidenceSchema), ctrl.addEvidence);
+router.post('/:id/evidence', validate(idParam, 'params'), uploadDocument, validate(purchaseEvidenceSchema), ctrl.addEvidence);
+router.post('/:id/evidence/batch', validate(idParam, 'params'), uploadDocuments, validate(purchaseEvidenceSchema), ctrl.addEvidenceBatch);
 router.delete('/:id/evidence/:evidenceId', validate(idParam, 'params'), ctrl.removeEvidence);
 router.post('/:id/cancel', validate(idParam, 'params'), validate(purchaseCancelSchema), ctrl.cancel);
 
 /* Dealer */
 router.patch('/:id/confirm', requireVerifiedDealer, validate(idParam, 'params'), ctrl.dealerConfirm);
+router.post('/:id/decline', requireVerifiedDealer, validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.dealerDecline);
 
-/* Admin */
+/* Admin verification */
 router.patch('/:id/verification', authorize('admin'), validate(idParam, 'params'), validate(purchaseStatusUpdateSchema), ctrl.adminSetStatus);
+router.post('/:id/verification/request-info', authorize('admin'), validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.requestEvidence);
+router.post('/:id/verification/reject', authorize('admin'), validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.rejectEvidence);
+
+/* Dealer sale invoice (buyer / dealer / admin only) */
+router.get('/:id/invoice', validate(idParam, 'params'), ctrl.getInvoice);
+router.get('/:id/invoice/pdf', validate(idParam, 'params'), ctrl.downloadInvoice);
 
 module.exports = router;

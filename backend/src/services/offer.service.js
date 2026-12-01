@@ -1,15 +1,7 @@
 const DealerOffer = require('../models/DealerOffer');
 const OfferRevision = require('../models/OfferRevision');
 const Dealer = require('../models/Dealer');
-const User = require('../models/User');
-const { notifyMany } = require('./notification.service');
-
-/** Active admins receive persistent quotation oversight notifications. */
-async function notifyAdmins(payload) {
-  const admins = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
-  if (!admins.length) return [];
-  return notifyMany(admins.map((a) => String(a._id)), payload);
-}
+const { notifyMany, notifyAdmins } = require('./notification.service');
 const { activeMemberIds } = require('./voting.service');
 
 const SNAPSHOT_FIELDS = [
@@ -43,6 +35,7 @@ async function expireOffers() {
     message: `${due.length} quotation${due.length === 1 ? '' : 's'} reached validity and expired.`,
     data: { offers: ids.map(String) },
     link: '/admin/offers',
+    dedupeKey: `offer-expired:${ids.map(String).sort().join(',')}`,
   });
   return res;
 }
@@ -86,6 +79,7 @@ async function submitOffer({ group, dealer, user, data }) {
     message: `A verified dealer submitted a quotation for "${group.title}".`,
     data: { group: String(group._id), offer: String(offer._id) },
     link: '/admin/offers',
+    dedupeKey: `offer-submitted:${offer._id}`,
   });
   return offer;
 }
@@ -131,6 +125,7 @@ async function reviseOffer({ offer, group, user, data }) {
     message: `A dealer updated their quotation for "${group.title}" (v${nextRevisionNumber}).`,
     data: { group: String(group._id), offer: String(offer._id), revision: nextRevisionNumber },
     link: '/admin/offers',
+    dedupeKey: `offer-revised:${offer._id}:${nextRevisionNumber}`,
   });
   return offer;
 }
@@ -170,7 +165,8 @@ async function compareOffers(groupId, viewerIsDealer = false) {
       highestPrice,
       maxSavings: bestPrice != null && highestPrice != null ? highestPrice - bestPrice : 0,
       fastestDelivery,
-      currency: 'INR',
+      // Never invent or relabel a currency: report the actual offer currencies.
+      currencies: [...new Set(active.map((o) => o.currency || 'PKR'))],
     },
   };
 }

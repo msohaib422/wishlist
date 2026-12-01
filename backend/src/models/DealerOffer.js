@@ -11,7 +11,7 @@ const dealerOfferSchema = new mongoose.Schema(
     dealer: { type: mongoose.Schema.Types.ObjectId, ref: 'Dealer', required: true },
 
     // ---- core commercial pricing (all optional charges are explicit; nothing is invented) ----
-    currency: { type: String, trim: true, maxlength: 8, default: 'INR' },
+    currency: { type: String, trim: true, maxlength: 8, default: 'PKR' },
     priceType: { type: String, enum: PRICE_TYPES, default: 'unspecified' },
     pricePerUnit: { type: Number, required: true, min: 0 },
     listPrice: { type: Number, min: 0 }, // original / list price if dealer provides it

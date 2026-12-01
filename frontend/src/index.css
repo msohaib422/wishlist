@@ -92,3 +92,26 @@
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
   animation: shimmer 1.4s infinite;
 }
+
+/*
+ * Purchases module only: a scoped light palette. Tailwind utilities resolve
+ * their colours through these CSS variables, so every descendant of the
+ * purchases page (including its portalled dialogs) uses the same tokens.
+ * Nothing outside `.purchases-light` / `.purchases-light-modal` is affected.
+ */
+.purchases-light,
+.purchases-light-modal {
+  --color-canvas: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-ink: #20242b;
+  --color-ink-soft: #39414d;
+  --color-muted: #747b87;
+  --color-line: #e8ebef;
+  color: var(--color-ink);
+}
+.purchases-light {
+  background: var(--color-canvas);
+}
+.purchases-light-modal {
+  background: var(--color-surface);
+}

@@ -112,7 +112,7 @@ export default function GroupEditModal({ open, onOpenChange, group, activeMember
       onOpenChange={onOpenChange}
       title={group ? `Edit — ${group.title}` : 'Edit group'}
       size="lg"
-      dismissible
+      dismissible={false}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>

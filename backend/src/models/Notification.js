@@ -21,6 +21,10 @@ const NOTIFICATION_TYPES = [
   'purchase_initiated',
   'purchase_status',
   'purchase_verified',
+  'dealer_registered',
+  'group_created',
+  'group_status',
+  'purchase_confirmed',
   'review_received',
   'dealer_verified',
   'dealer_rejected',
@@ -40,12 +44,19 @@ const notificationSchema = new mongoose.Schema(
     link: { type: String, default: '' },
     read: { type: Boolean, default: false },
     readAt: { type: Date },
+    // Stable event id: one business event yields one persisted notification
+    // per recipient. Existing records have no key and remain untouched.
+    dedupeKey: { type: String, default: null },
   },
   { timestamps: true }
 );
 
 notificationSchema.index({ recipient: 1, read: 1, createdAt: -1 });
 notificationSchema.index({ recipient: 1, createdAt: -1 });
+notificationSchema.index(
+  { recipient: 1, dedupeKey: 1 },
+  { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('Notification', notificationSchema);
 module.exports.NOTIFICATION_TYPES = NOTIFICATION_TYPES;

@@ -5,6 +5,15 @@ export function cn(...inputs) {
   return twMerge(clsx(inputs))
 }
 
+export const CURRENCY = { code: 'PKR', name: 'Pakistani Rupee', symbol: 'Rs.' }
+
+/** Rs. 1,250,000.00 — PKR is the platform standard; no conversion is applied. */
+export function formatPKR(value) {
+  const n = Number(value || 0)
+  return `${CURRENCY.symbol} ${n.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+/** Backwards-compatible alias: all money display now uses PKR. */
 export function formatINR(value, compact = false) {
   const n = Number(value || 0)
   if (compact) {
@@ -12,7 +21,7 @@ export function formatINR(value, compact = false) {
     if (n >= 100000) return `Rs. ${(n / 100000).toFixed(2)} Lac`
     if (n >= 1000) return `Rs. ${(n / 1000).toFixed(1)}k`
   }
-  return `Rs. ${n.toLocaleString('en-PK', { maximumFractionDigits: 2 })}`
+  return formatPKR(n)
 }
 
 export function formatDate(value, opts = {}) {

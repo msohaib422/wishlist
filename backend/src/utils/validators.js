@@ -1,6 +1,7 @@
 const { z } = require('zod');
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid identifier');
+const PURCHASE_STATUSES = ['initiated', 'pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'under_verification', 'verified', 'cancelled'];
 const idParam = z.object({ id: objectId });
 const groupIdParam = z.object({ groupId: objectId });
 const email = z.string().trim().toLowerCase().email('Invalid email address').max(200);
@@ -177,7 +178,9 @@ const offerFields = z.object({
   termsAndConditions: z.string().max(4000).optional(),
   message: z.string().max(1000).optional(),
   // ---- extended commercial quotation fields (all optional; nothing invented) ----
-  currency: z.string().trim().max(8).optional(),
+  // PKR is the platform standard; other codes are rejected rather than
+  // relabelled, so no purchase or invoice can inherit a mislabelled amount.
+  currency: z.enum(['PKR']).default('PKR'),
   priceType: z.enum(['cash', 'financing', 'other', 'unspecified']).optional(),
   listPrice: optionalMoney,
   originalPrice: optionalMoney,
@@ -280,13 +283,40 @@ const purchaseInitiateSchema = z.object({
 });
 const purchaseEvidenceSchema = z.object({
   note: z.string().max(500).optional(),
+  documentType: z
+    .enum(['sales_receipt', 'payment_receipt', 'bank_transfer', 'delivery_document', 'signed_agreement', 'other'])
+    .optional(),
+  description: z.string().trim().max(1000).optional(),
 });
 const purchaseStatusUpdateSchema = z.object({
-  status: z.enum(['confirmed', 'under_verification', 'verified']),
+  status: z.enum(['under_verification', 'verified']),
   note: z.string().max(1000).optional(),
 });
 const purchaseCancelSchema = z.object({
   reason: z.string().trim().min(3).max(500),
+});
+const purchaseDecisionReasonSchema = z.object({
+  reason: z.string().trim().min(3, 'A reason is required').max(1000),
+  note: z.string().max(2000).optional(),
+});
+const purchaseAdjustmentSchema = z.object({
+  amount: z.coerce.number().positive('Adjustment amount must be positive'),
+  reason: z.string().trim().min(3, 'A reason is required').max(1000),
+});
+const adminPurchaseInitiateSchema = z.object({
+  groupId: objectId,
+  offerId: objectId,
+  buyerId: objectId,
+  note: z.string().max(1000).optional(),
+});
+const adminPurchaseQuerySchema = z.object({
+  ...pagination,
+  status: z.enum(PURCHASE_STATUSES).optional(),
+  search: z.string().trim().max(200).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  sort: z.enum(['createdAt', 'totalAmount', 'status']).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
 });
 
 /* -------------------------- reviews / reports ----------------------- */
@@ -424,6 +454,10 @@ module.exports = {
   purchaseEvidenceSchema,
   purchaseStatusUpdateSchema,
   purchaseCancelSchema,
+  purchaseDecisionReasonSchema,
+  purchaseAdjustmentSchema,
+  adminPurchaseInitiateSchema,
+  adminPurchaseQuerySchema,
   createReviewSchema,
   createReportSchema,
   moderationSchema,
