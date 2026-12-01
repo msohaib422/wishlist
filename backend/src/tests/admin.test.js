@@ -2,6 +2,10 @@ const { register, createAdmin, as, request, app } = require('./helpers');
 const Notification = require('../models/Notification');
 const Review = require('../models/Review');
 const Report = require('../models/Report');
+const Manufacturer = require('../models/Manufacturer');
+const Vehicle = require('../models/Vehicle');
+const Purchase = require('../models/Purchase');
+const mongoose = require('mongoose');
 
 describe('Admin, notifications, reviews and reports', () => {
   it('exposes an overview with real database counts', async () => {
@@ -73,17 +77,70 @@ describe('Admin, notifications, reviews and reports', () => {
     expect((await Review.findById(review.body.data.review._id)).status).toBe('approved');
   });
 
+  it('shows a verified vehicle review to its buyer, admin and related dealer', async () => {
+    const admin = await createAdmin();
+    const dealer = await register('dealer');
+    const buyer = await register('buyer');
+    const manufacturer = await Manufacturer.create({ name: `Review Motors ${Date.now()}` });
+    const vehicle = await Vehicle.create({
+      manufacturer: manufacturer._id,
+      model: 'Review Car',
+      variant: 'Premium',
+      year: 2025,
+      bodyType: 'SUV',
+      fuelType: 'Petrol',
+      transmission: 'Automatic',
+      exShowroomPrice: 1000000,
+    });
+    await Purchase.create({
+      buyer: buyer.user._id,
+      dealer: dealer.user.dealer._id,
+      vehicle: vehicle._id,
+      group: new mongoose.Types.ObjectId(),
+      offer: new mongoose.Types.ObjectId(),
+      unitPrice: 1000000,
+      totalAmount: 1000000,
+      status: 'verified',
+      verifiedAt: new Date(),
+    });
+
+    const submitted = await as(buyer).post('/api/reviews').send({
+      targetType: 'vehicle',
+      vehicle: vehicle._id,
+      rating: 5,
+      comment: 'Excellent ownership experience.',
+    });
+    expect(submitted.status).toBe(201);
+    expect(submitted.body.data.review.verifiedPurchase).toBe(true);
+
+    const [buyerReviews, adminReviews, dealerReviews] = await Promise.all([
+      as(buyer).get('/api/reviews/mine'),
+      as(admin).get('/api/reviews/admin/pending'),
+      as(dealer).get('/api/dealers/reviews/me'),
+    ]);
+    expect(buyerReviews.body.data.items.some((review) => review._id === submitted.body.data.review._id)).toBe(true);
+    expect(adminReviews.body.data.some((review) => review._id === submitted.body.data.review._id)).toBe(true);
+    expect(dealerReviews.status, JSON.stringify(dealerReviews.body)).toBe(200);
+    expect(dealerReviews.body.data.items.some((review) => review._id === submitted.body.data.review._id)).toBe(true);
+  });
+
   it('accepts and resolves user reports', async () => {
     const admin = await createAdmin();
     const buyer = await register('buyer');
-    const target = new (require('mongoose').Types.ObjectId)();
     const report = await as(buyer).post('/api/reviews/reports').send({
-      targetType: 'dealer',
-      targetId: String(target),
+      targetType: 'user',
+      targetId: String(buyer.user._id),
       reason: 'fraud',
       description: 'This dealer made a misleading claim about pricing.',
     });
     expect(report.status).toBe(201);
+    const duplicate = await as(buyer).post('/api/reviews/reports').send({
+      targetType: 'user',
+      targetId: String(buyer.user._id),
+      reason: 'fraud',
+      description: 'This dealer made a misleading claim about pricing.',
+    });
+    expect(duplicate.status).toBe(409);
     const resolved = await as(admin).patch(`/api/reviews/admin/reports/${report.body.data.report._id}`).send({ status: 'resolved', reason: 'Investigated' });
     expect(resolved.status).toBe(200);
     expect((await Report.findById(report.body.data.report._id)).status).toBe('resolved');

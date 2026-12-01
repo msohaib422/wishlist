@@ -10,7 +10,7 @@ import { formatINR } from '../../lib/utils'
 const COLORS = ['#c8a24a', '#0b1220', '#16a34a', '#2563eb', '#d97706', '#94a3b8']
 
 export default function DealerAnalyticsPage() {
-  const { data, isLoading } = useQuery({ queryKey: ['dealer', 'analytics'], queryFn: () => api.get('/dealer/analytics/me') })
+  const { data, isLoading } = useQuery({ queryKey: ['dealer', 'analytics'], queryFn: () => api.get('/dealers/analytics/me') })
   const a = data?.data?.analytics
   if (isLoading) return <LoadingState />
 

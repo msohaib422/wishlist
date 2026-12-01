@@ -17,7 +17,7 @@ export default function VerificationPage() {
   const queryClient = useQueryClient()
   const [docType, setDocType] = useState('business_registration')
   const [file, setFile] = useState(null)
-  const { data, isLoading } = useQuery({ queryKey: ['dealer', 'profile'], queryFn: () => api.get('/dealer/profile/me') })
+  const { data, isLoading } = useQuery({ queryKey: ['dealer', 'profile'], queryFn: () => api.get('/dealers/profile/me') })
   const dealer = data?.data?.dealer
   const { register, handleSubmit, reset } = useForm()
 
@@ -34,18 +34,18 @@ export default function VerificationPage() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['dealer', 'profile'] })
   const save = useMutation({
-    mutationFn: (values) => api.patch('/dealer/profile', values),
+    mutationFn: (values) => api.patch('/dealers/profile', values),
     onSuccess: () => { toast.success('Business profile saved'); refresh() },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not save'),
   })
   const upload = useMutation({
-    mutationFn: () => { const f = new FormData(); f.append('file', file); f.append('type', docType); return api.post('/dealer/documents', f, { headers: { 'Content-Type': 'multipart/form-data' } }) },
+    mutationFn: () => { const f = new FormData(); f.append('file', file); f.append('type', docType); return api.post('/dealers/documents', f, { headers: { 'Content-Type': 'multipart/form-data' } }) },
     onSuccess: () => { toast.success('Document uploaded'); setFile(null); refresh() },
     onError: (e) => toast.error(e.response?.data?.message || 'Upload failed'),
   })
-  const remove = useMutation({ mutationFn: (id) => api.delete(`/dealer/documents/${id}`), onSuccess: refresh })
+  const remove = useMutation({ mutationFn: (id) => api.delete(`/dealers/documents/${id}`), onSuccess: refresh })
   const submit = useMutation({
-    mutationFn: () => api.post('/dealer/verification/submit'),
+    mutationFn: () => api.post('/dealers/verification/submit'),
     onSuccess: () => { toast.success('Verification submitted'); refresh() },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not submit'),
   })

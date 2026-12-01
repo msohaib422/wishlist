@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Upload, FileText, X, CheckCircle2, Clock, XCircle, ExternalLink } from 'lucide-react'
+import { ArrowLeft, Upload, FileText, X, CheckCircle2, Clock, XCircle, ExternalLink, Flag, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader } from '../../components/ui/Misc'
@@ -125,6 +125,8 @@ export default function PurchaseDetailPage() {
               {purchase.verifiedAt && <p className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> Verified {formatDate(purchase.verifiedAt)}</p>}
             </CardBody>
           </Card>
+          {purchase.status === 'verified' && <Button variant="accent" className="w-full" onClick={() => navigate(`/app/reviews?purchase=${purchase._id}`)}><Star className="h-4 w-4" /> Review this purchase</Button>}
+          <Button variant="outline" className="w-full" onClick={() => navigate(`/app/reviews?reportPurchase=${purchase._id}`)}><Flag className="h-4 w-4" /> Report an issue</Button>
           {canCancel && (
             <Button variant="outline" className="w-full text-danger" onClick={() => setConfirmCancel(true)}><XCircle className="h-4 w-4" /> Cancel purchase</Button>
           )}

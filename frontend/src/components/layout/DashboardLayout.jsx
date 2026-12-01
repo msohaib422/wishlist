@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CarFront, Heart, UsersRound, GitCompareArrows, ShoppingCart, Star, Bell, UserRound,
   BadgeCheck, ClipboardList, Handshake, ReceiptText, ChartNoAxesCombined, ShieldCheck, Users,
-  Building2, Factory, Flag, Settings2, Menu, X, LogOut, ChevronDown,
+  Building2, Factory, Flag, Menu, X, LogOut, ChevronDown,
 } from 'lucide-react'
 import Logo from '../Logo'
 import NotificationBell from '../NotificationBell'
@@ -20,7 +20,6 @@ const NAV = {
     { to: '/app/purchases', label: 'Purchases', icon: ShoppingCart },
     { to: '/app/reviews', label: 'Reviews', icon: Star },
     { to: '/notifications', label: 'Notifications', icon: Bell },
-    { to: '/app/profile', label: 'Profile', icon: UserRound },
   ],
   dealer: [
     { to: '/dealer', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -45,12 +44,18 @@ const NAV = {
     { to: '/admin/reviews', label: 'Reviews', icon: Star },
     { to: '/admin/reports', label: 'Reports', icon: Flag },
     { to: '/admin/billing', label: 'Billing', icon: ReceiptText },
-    { to: '/admin/settings', label: 'Settings', icon: Settings2 },
   ],
+}
+
+const ACCOUNT_PATH = {
+  buyer: '/app/profile',
+  dealer: '/dealer/verification',
+  admin: '/admin/settings',
 }
 
 function SidebarContent({ role, onNavigate }) {
   const items = NAV[role] || NAV.buyer
+  const accountPath = ACCOUNT_PATH[role] || ACCOUNT_PATH.buyer
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5"><Logo to={role === 'admin' ? '/admin' : role === 'dealer' ? '/dealer' : '/app'} /></div>
@@ -74,6 +79,19 @@ function SidebarContent({ role, onNavigate }) {
           </NavLink>
         ))}
       </nav>
+      <div className="border-t border-line px-3 py-3">
+        <NavLink
+          to={accountPath}
+          onClick={onNavigate}
+          className={({ isActive }) => cn(
+            'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition',
+            isActive ? 'bg-ink text-white shadow-sm' : 'text-muted hover:bg-canvas hover:text-ink'
+          )}
+        >
+          <UserRound className="h-4.5 w-4.5 shrink-0" />
+          <span className="truncate">Account &amp; settings</span>
+        </NavLink>
+      </div>
       <div className="border-t border-line p-4">
         <div className="rounded-xl bg-accent/10 p-3">
           <p className="text-[11px] font-bold text-ink">Buy together. Save more.</p>
@@ -136,9 +154,6 @@ export default function DashboardLayout() {
                       <p className="truncate text-xs font-bold text-ink">{user?.name}</p>
                       <p className="truncate text-[11px] text-muted">{user?.email}</p>
                     </div>
-                    <button onClick={() => { setMenuOpen(false); navigate(role === 'admin' ? '/admin/settings' : role === 'dealer' ? '/dealer/verification' : '/app/profile') }} className="flex w-full items-center gap-2 px-4 py-2.5 text-xs text-ink hover:bg-canvas">
-                      <UserRound className="h-4 w-4 text-muted" /> Account settings
-                    </button>
                     <button onClick={doLogout} className="flex w-full items-center gap-2 border-t border-line px-4 py-2.5 text-xs font-semibold text-danger hover:bg-danger/5">
                       <LogOut className="h-4 w-4" /> Sign out
                     </button>

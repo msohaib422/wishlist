@@ -3,6 +3,9 @@ const Report = require('../models/Report');
 const Dealer = require('../models/Dealer');
 const Vehicle = require('../models/Vehicle');
 const Purchase = require('../models/Purchase');
+const Group = require('../models/Group');
+const DealerOffer = require('../models/DealerOffer');
+const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
@@ -33,29 +36,36 @@ const createReview = asyncHandler(async (req, res) => {
   else dupFilter.vehicle = vehicle;
   if (await Review.exists(dupFilter)) throw ApiError.conflict('You have already reviewed this item');
 
-  const verifiedPurchase = Boolean(
-    await Purchase.exists({ buyer: req.user._id, dealer, group, status: 'verified' })
-  );
+  const purchaseFilter = { buyer: req.user._id, status: 'verified' };
+  if (targetType === 'dealer') purchaseFilter.dealer = dealer;
+  else purchaseFilter.vehicle = vehicle;
+  if (group) purchaseFilter.group = group;
+  const verifiedPurchase = await Purchase.findOne(purchaseFilter).select('dealer group').sort({ verifiedAt: -1 }).lean();
+  const relatedDealer = targetType === 'dealer' ? dealer : verifiedPurchase?.dealer;
+  const relatedGroup = group || verifiedPurchase?.group;
+
   const review = await Review.create({
     reviewer: req.user._id,
     targetType,
-    dealer: targetType === 'dealer' ? dealer : undefined,
+    dealer: relatedDealer,
     vehicle: targetType === 'vehicle' ? vehicle : undefined,
-    group,
+    group: relatedGroup,
     rating,
     title: title || '',
     comment,
-    verifiedPurchase,
+    verifiedPurchase: Boolean(verifiedPurchase),
     status: 'pending',
   });
 
-  if (targetType === 'dealer') {
-    const d = await Dealer.findById(dealer).populate('user', '_id').lean();
+  if (relatedDealer) {
+    const d = await Dealer.findById(relatedDealer).populate('user', '_id').lean();
     if (d?.user) {
       await notify(d.user._id, {
         type: 'review_received',
         title: 'New review received',
-        message: 'A buyer submitted a review. It will appear once approved by an administrator.',
+        message: targetType === 'vehicle'
+          ? 'A buyer submitted a vehicle review related to your verified sale. It will appear once approved by an administrator.'
+          : 'A buyer submitted a review. It will appear once approved by an administrator.',
         data: { review: String(review._id) },
         link: '/dealer/reviews',
       });
@@ -79,7 +89,11 @@ const listTargetReviews = asyncHandler(async (req, res) => {
 });
 
 const myReviews = asyncHandler(async (req, res) => {
-  const items = await Review.find({ reviewer: req.user._id }).sort({ createdAt: -1 }).lean();
+  const items = await Review.find({ reviewer: req.user._id })
+    .populate('dealer', 'businessName')
+    .populate('vehicle', 'model variant')
+    .sort({ createdAt: -1 })
+    .lean();
   return ok(res, { items });
 });
 
@@ -100,15 +114,15 @@ const moderateReview = asyncHandler(async (req, res) => {
     targetId: String(review._id),
     ip: req.ip,
   });
-  if (review.targetType === 'dealer') {
+  if (review.dealer) {
     const d = await Dealer.findById(review.dealer).populate('user', '_id').lean();
     if (d?.user) {
       await notify(d.user._id, {
         type: 'review_received',
-        title: req.body.status === 'approved' ? 'Your review is live' : 'Review update',
+        title: req.body.status === 'approved' ? 'Review approved' : 'Review update',
         message:
           req.body.status === 'approved'
-            ? 'A buyer review was approved and is now visible.'
+            ? `A buyer ${review.targetType === 'vehicle' ? 'vehicle ' : ''}review was approved and is now visible.`
             : `A review was not approved: ${review.rejectionReason || 'did not meet guidelines'}`,
         data: { review: String(review._id) },
         link: '/dealer/reviews',
@@ -122,14 +136,25 @@ const pendingReviews = asyncHandler(async (req, res) => {
   const q = req.query || {};
   const page = q.page || 1;
   const limit = q.limit || 12;
+  const filter = {};
+  if (['pending', 'approved', 'rejected'].includes(q.status)) filter.status = q.status;
+  if (q.search) {
+    const search = String(q.search).trim();
+    if (search) {
+      const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ title: regex }, { comment: regex }, { rejectionReason: regex }];
+    }
+  }
   const [items, total] = await Promise.all([
-    Review.find({ status: 'pending' })
+    Review.find(filter)
       .populate('reviewer', 'name email')
+      .populate('dealer', 'businessName')
+      .populate('vehicle', 'model variant')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
-    Review.countDocuments({ status: 'pending' }),
+    Review.countDocuments(filter),
   ]);
   return paginated(res, { items, page, limit, total });
 });
@@ -137,6 +162,18 @@ const pendingReviews = asyncHandler(async (req, res) => {
 /* ------------------------------- reports ------------------------------ */
 
 const createReport = asyncHandler(async (req, res) => {
+  const targetModels = { dealer: Dealer, vehicle: Vehicle, group: Group, offer: DealerOffer, purchase: Purchase, user: User };
+  const TargetModel = targetModels[req.body.targetType];
+  if (!TargetModel || !(await TargetModel.exists({ _id: req.body.targetId }))) {
+    throw ApiError.notFound(`${req.body.targetType} not found`);
+  }
+  const existing = await Report.exists({
+    reporter: req.user._id,
+    targetType: req.body.targetType,
+    targetId: req.body.targetId,
+    status: { $in: ['open', 'investigating'] },
+  });
+  if (existing) throw ApiError.conflict('You already have an open report for this item');
   const report = await Report.create({ reporter: req.user._id, ...req.body });
   return created(res, { report }, 'Report submitted. Our team will review it.');
 });
@@ -150,6 +187,13 @@ const listReports = asyncHandler(async (req, res) => {
   const q = req.query || {};
   const filter = {};
   if (q.status) filter.status = q.status;
+  if (q.search) {
+    const search = String(q.search).trim();
+    if (search) {
+      const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ targetType: regex }, { reason: regex }, { description: regex }, { resolution: regex }];
+    }
+  }
   const page = q.page || 1;
   const limit = q.limit || 12;
   const [items, total] = await Promise.all([
@@ -164,8 +208,9 @@ const updateReport = asyncHandler(async (req, res) => {
   if (!report) throw ApiError.notFound('Report not found');
   report.status = req.body.status;
   report.handledBy = req.user._id;
-  report.resolution = req.body.reason || '';
+  if (req.body.reason !== undefined) report.resolution = req.body.reason;
   if (['resolved', 'dismissed'].includes(req.body.status)) report.resolvedAt = new Date();
+  else report.resolvedAt = undefined;
   await report.save();
   await audit({ actor: req.user._id, action: `report.${req.body.status}`, targetType: 'Report', targetId: String(report._id), ip: req.ip });
   await notify(report.reporter, {

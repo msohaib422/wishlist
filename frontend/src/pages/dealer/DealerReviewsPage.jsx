@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States
 import { formatDate } from '../../lib/utils'
 
 export default function DealerReviewsPage() {
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['dealer', 'reviews'], queryFn: () => api.get('/dealer/reviews/me') })
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['dealer', 'reviews'], queryFn: () => api.get('/dealers/reviews/me') })
   const items = data?.data?.items || []
   return (
     <div>
@@ -23,6 +23,7 @@ export default function DealerReviewsPage() {
                   <StatusBadge status={r.status} />
                 </div>
                 <p className="mt-3 text-sm font-bold text-ink">{r.title || 'Buyer review'}</p>
+                {r.targetType === 'vehicle' && r.vehicle && <p className="mt-1 text-[11px] font-semibold text-accent-dark">Vehicle: {r.vehicle.model}{r.vehicle.variant ? ` · ${r.vehicle.variant}` : ''}</p>}
                 <p className="mt-1 text-xs leading-relaxed text-muted">{r.comment}</p>
                 <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
                   <p className="text-[11px] text-muted">{r.reviewer?.name} · {formatDate(r.createdAt)}</p>
