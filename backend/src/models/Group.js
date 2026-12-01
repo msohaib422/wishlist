@@ -39,7 +39,7 @@ const groupSchema = new mongoose.Schema(
     selectedOffer: { type: mongoose.Schema.Types.ObjectId, ref: 'DealerOffer' },
     lockedAt: { type: Date },
     votingOpenedAt: { type: Date },
-    selectedAt: { type: Date },
+    votingClosedAt: { type: Date },    selectedAt: { type: Date },
     completedAt: { type: Date },
     closedAt: { type: Date },
   },

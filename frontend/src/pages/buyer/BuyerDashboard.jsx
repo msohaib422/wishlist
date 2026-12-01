@@ -16,7 +16,7 @@ export default function BuyerDashboard() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const updateUser = useAuthStore((s) => s.updateUser)
-  const { data: groups, isLoading: gLoading } = useQuery({ queryKey: ['groups', 'mine'], queryFn: () => api.get('/groups/mine') })
+  const { data: groups, isLoading: gLoading } = useQuery({ queryKey: ['groups', 'mine', user?._id], queryFn: () => api.get('/groups/mine'), staleTime: 0, refetchOnMount: 'always' })
   const { data: purchases } = useQuery({ queryKey: ['purchases', 'mine'], queryFn: () => api.get('/purchases/mine') })
   const { data: wishlist } = useQuery({ queryKey: ['wishlist'], queryFn: () => api.get('/wishlist') })
   const { data: me } = useQuery({ queryKey: ['auth', 'me'], queryFn: () => api.get('/auth/me'), staleTime: 30000 })

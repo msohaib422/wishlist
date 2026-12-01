@@ -23,9 +23,12 @@ export default function GroupDetailPage({ initialTab = 'overview' }) {
   const [message, setMessage] = useState('')
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [confirmDeal, setConfirmDeal] = useState(null)
+  const [confirmOpenVoting, setConfirmOpenVoting] = useState(false)
+  const [confirmCloseVoting, setConfirmCloseVoting] = useState(false)
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['group', id],
+    queryKey: ['group', id, user?._id],
     queryFn: () => api.get(`/groups/${id}`),
     refetchInterval: (query) => ['forming', 'locked', 'voting', 'deal_selected'].includes(query.state.data?.data?.group?.status) ? 5000 : false,
   })
@@ -64,6 +67,21 @@ export default function GroupDetailPage({ initialTab = 'overview' }) {
     onSuccess: (res) => { toast.success('Purchase initiated'); navigate(`/purchases/${res.data.purchase._id}`) },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not initiate purchase'),
   })
+  const selectDeal = useMutation({
+    mutationFn: (offer) => api.post(`/groups/${id}/select-deal`, { offer }),
+    onSuccess: () => { toast.success('Deal selected'); setConfirmDeal(null); queryClient.invalidateQueries({ queryKey: ['offers', 'deals'], refetchType: 'all' }); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not select deal'),
+  })
+  const openVotingMutation = useMutation({
+    mutationFn: () => api.post(`/groups/${id}/open-voting`),
+    onSuccess: () => { toast.success('Voting opened'); setConfirmOpenVoting(false); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not open voting'),
+  })
+  const closeVotingMutation = useMutation({
+    mutationFn: () => api.post(`/groups/${id}/close-voting`),
+    onSuccess: () => { toast.success('Voting closed'); setConfirmCloseVoting(false); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not close voting'),
+  })
 
   if (isLoading) return <LoadingState />
   if (isError || !group) return <ErrorState onRetry={refetch} />
@@ -83,6 +101,8 @@ export default function GroupDetailPage({ initialTab = 'overview' }) {
           {canJoin && <Button variant="accent" onClick={() => action(join)} loading={join.isPending}>Join group</Button>}
           {isMember && !isCreator && group.status === 'forming' && <Button variant="outline" onClick={() => setConfirmLeave(true)}><LogOut className="h-4 w-4" /> Leave</Button>}
           {isCreator && ['forming', 'locked'].includes(group.status) && <Button variant="outline" className="text-danger" onClick={() => setConfirmCancel(true)}><ShieldAlert className="h-4 w-4" /> Cancel group</Button>}
+          {isCreator && group.status === 'locked' && (group.offerCount || offers.length) > 0 && <Button variant="accent" onClick={() => setConfirmOpenVoting(true)} loading={openVotingMutation.isPending}>Open Voting</Button>}
+          {isCreator && group.status === 'voting' && !group.votingClosedAt && <Button variant="outline" onClick={() => setConfirmCloseVoting(true)} loading={closeVotingMutation.isPending}>Close Voting</Button>}
         </div>} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -153,6 +173,11 @@ export default function GroupDetailPage({ initialTab = 'overview' }) {
                               {myVote === o._id ? <><Check className="h-4 w-4" /> Voted</> : <><Gavel className="h-4 w-4" /> Vote</>}
                             </Button>
                           </div>
+                        )}
+                        {isCreator && !selectedOffer && ['locked', 'voting'].includes(group.status) && (
+                          <Button className="mt-4 w-full" variant="accent" onClick={() => setConfirmDeal(o._id)}>
+                            Choose This Deal
+                          </Button>
                         )}
                         {group.status === 'deal_selected' && isMember && String(selectedOffer?._id) === String(o._id) && (
                           <Button className="mt-4 w-full" variant="accent" onClick={() => purchase.mutate(o._id)} loading={purchase.isPending}><ShoppingCart className="h-4 w-4" /> Initiate my purchase</Button>
@@ -281,6 +306,9 @@ export default function GroupDetailPage({ initialTab = 'overview' }) {
 
       <ConfirmDialog open={confirmLeave} onOpenChange={setConfirmLeave} title="Leave this group?" description="You can only leave while the group is forming. This cannot be undone." confirmLabel="Leave group" destructive loading={leave.isPending} onConfirm={() => leave.mutate()} />
       <ConfirmDialog open={confirmCancel} onOpenChange={setConfirmCancel} title="Cancel this group?" description="All members will be notified and the group will be closed permanently." confirmLabel="Cancel group" destructive loading={cancel.isPending} onConfirm={() => cancel.mutate()} />
+      <ConfirmDialog open={confirmOpenVoting} onOpenChange={setConfirmOpenVoting} title="Open voting?" description="Eligible members will be able to vote on received quotations." confirmLabel="Open voting" loading={openVotingMutation.isPending} onConfirm={() => openVotingMutation.mutate()} />
+      <ConfirmDialog open={confirmCloseVoting} onOpenChange={setConfirmCloseVoting} title="Close voting?" description="No further votes will be accepted after closing." confirmLabel="Close voting" loading={closeVotingMutation.isPending} onConfirm={() => closeVotingMutation.mutate()} />
+      <ConfirmDialog open={Boolean(confirmDeal)} onOpenChange={(v) => !v && setConfirmDeal(null)} title="Select this deal?" description="This will finalize the chosen quotation for the group." confirmLabel="Select deal" loading={selectDeal.isPending} onConfirm={() => selectDeal.mutate(confirmDeal)} />
     </div>
   )
 }

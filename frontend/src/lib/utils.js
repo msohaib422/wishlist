@@ -94,7 +94,13 @@ export function titleCase(value = '') {
 }
 
 export function getErrorMessage(err) {
-  return err?.response?.data?.message || err?.message || 'Something went wrong'
+  const message = err?.response?.data?.message || err?.message || 'Something went wrong'
+  const details = err?.response?.data?.details
+  if (Array.isArray(details) && details.length) {
+    const summary = details.map((d) => `${d.field}: ${(d.messages || []).join(', ')}`).join('; ')
+    return `${message} (${summary})`
+  }
+  return message
 }
 
 export function getFieldErrors(err) {
