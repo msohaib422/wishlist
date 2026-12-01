@@ -85,10 +85,10 @@ export default function EligibleGroupsPage() {
               <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-muted">
                 {g.city && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{g.city}</span>}
                 <span className="inline-flex items-center gap-1"><UsersRound className="h-3.5 w-3.5" />{g.memberCount} buyers</span>
-                <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{timeLeft(g.quoteDeadline)}</span>
+                <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{timeLeft(g.quoteDeadline || g.joinDeadline)}</span>
               </div>
               <Progress className="mt-4" value={g.progressPercent || 0} label="Group filled" />
-              <Button className="mt-5 w-full" variant={g.alreadyOffered ? 'outline' : 'accent'} disabled={g.alreadyOffered} onClick={() => setSelected(g)}>
+              <Button className="mt-5 w-full" variant={g.alreadyOffered ? 'outline' : 'accent'} disabled={g.alreadyOffered || g.status !== 'locked'} onClick={() => setSelected(g)}>
                 {g.alreadyOffered ? 'Quotation submitted' : <><Plus className="h-4 w-4" /> Submit quotation</>}
               </Button>
             </div>

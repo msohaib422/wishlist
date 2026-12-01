@@ -8,9 +8,14 @@ const { submitOffer, reviseOffer, compareOffers } = require('../services/offer.s
 
 const eligibleGroups = asyncHandler(async (req, res) => {
   const now = new Date();
+  // Buyer-created groups start as 'forming' (no quoteDeadline yet) and only get a
+  // quoteDeadline when they lock. Return both phases so new groups are visible to
+  // dealers immediately, while still hiding closed/expired quotation windows.
   const groups = await Group.find({
-    status: 'locked',
-    quoteDeadline: { $gt: now },
+    $or: [
+      { status: 'forming', joinDeadline: { $gt: now } },
+      { status: 'locked', quoteDeadline: { $gt: now } },
+    ],
   })
     .populate({ path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } })
     .sort({ quoteDeadline: 1 })
@@ -18,12 +23,15 @@ const eligibleGroups = asyncHandler(async (req, res) => {
 
   const mine = await DealerOffer.find({ dealer: req.dealer._id }).select('group').lean();
   const offered = new Set(mine.map((o) => String(o.group)));
-  const items = groups.map((g) => ({
-    ...g,
-    alreadyOffered: offered.has(String(g._id)),
-    progressPercent: g.targetSize ? Math.min(100, Math.round((g.memberCount / g.targetSize) * 100)) : 0,
-    timeLeftHours: Math.max(0, Math.round((g.quoteDeadline.getTime() - now.getTime()) / 3600000)),
-  }));
+  const items = groups.map((g) => {
+    const deadline = g.quoteDeadline || g.joinDeadline;
+    return {
+      ...g,
+      alreadyOffered: offered.has(String(g._id)),
+      progressPercent: g.targetSize ? Math.min(100, Math.round((g.memberCount / g.targetSize) * 100)) : 0,
+      timeLeftHours: deadline ? Math.max(0, Math.round((deadline.getTime() - now.getTime()) / 3600000)) : 0,
+    };
+  });
   return ok(res, { items });
 });
 
