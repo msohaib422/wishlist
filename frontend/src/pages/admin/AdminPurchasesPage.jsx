@@ -24,18 +24,18 @@ const METRICS = [
 ]
 
 const DISTRIBUTION = [
-  { key: 'verified', label: 'Verified', color: 'bg-emerald-400' },
-  { key: 'under_verification', label: 'In review', color: 'bg-amber-300' },
-  { key: 'evidence_submitted', label: 'Awaiting review', color: 'bg-sky-300' },
-  { key: 'pending_dealer_confirmation', label: 'With dealer', color: 'bg-indigo-300' },
+  { key: 'verified', label: 'Verified', color: 'bg-emerald-500' },
+  { key: 'under_verification', label: 'In review', color: 'bg-amber-400' },
+  { key: 'evidence_submitted', label: 'Awaiting review', color: 'bg-sky-400' },
+  { key: 'pending_dealer_confirmation', label: 'With dealer', color: 'bg-indigo-400' },
   { key: 'initiated', label: 'Initiated', color: 'bg-slate-400' },
   { key: 'cancelled', label: 'Cancelled', color: 'bg-rose-400' },
 ]
 
 function MetricButton({ label, value, icon: Icon, active, onClick }) {
   return (
-    <button type="button" onClick={onClick} className={`group relative border border-line bg-surface px-4 py-3 text-left transition hover:border-ink/30 ${active ? 'border-ink shadow-[inset_0_2px_0_0_#111827]' : ''}`}>
-      <span className="absolute inset-x-0 top-0 h-0.5 bg-ink opacity-0 transition group-hover:opacity-100" />
+    <button type="button" onClick={onClick} className={`group relative border border-line bg-surface px-4 py-3 text-left transition hover:border-accent/40 hover:bg-canvas/70 ${active ? 'border-accent/50 bg-canvas/70 shadow-[inset_0_2px_0_0_#c8a24a]' : ''}`}>
+      <span className="absolute inset-x-0 top-0 h-0.5 bg-accent opacity-0 transition group-hover:opacity-100" />
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-bold uppercase tracking-wider text-muted">{label}</span>
         <Icon className="h-3.5 w-3.5 text-muted" />
@@ -85,8 +85,8 @@ function Row({ purchase: p, onView, onDownload }) {
         <td className="px-4 py-3 text-[11px] text-muted">{formatDateTime(p.updatedAt)}</td>
         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
           <div className="flex justify-end gap-1">
-            <button type="button" onClick={() => onView(p)} className="border border-line px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-ink hover:bg-ink hover:text-white">Review</button>
-            {p.invoice && <button type="button" onClick={() => onDownload(p)} title="Download dealer invoice" className="border border-line p-1.5 text-muted hover:text-ink"><Download className="h-3.5 w-3.5" /></button>}
+            <button type="button" onClick={() => onView(p)} className="rounded-lg border border-line bg-surface px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-ink transition hover:bg-canvas">Review</button>
+            {p.invoice && <button type="button" onClick={() => onDownload(p)} title="Download dealer invoice" className="rounded-lg border border-line bg-surface p-1.5 text-muted transition hover:bg-canvas hover:text-ink"><Download className="h-3.5 w-3.5" /></button>}
           </div>
         </td>
       </tr>
@@ -136,7 +136,7 @@ export default function AdminPurchasesPage() {
   const awaiting = (overview.evidence_submitted || 0) + (overview.under_verification || 0)
 
   return (
-    <div className="max-w-full">
+    <div className="purchases-light max-w-full">
       <PageHeader
         eyebrow="Finance · Dealership operations"
         title="Purchase verification"
@@ -145,32 +145,32 @@ export default function AdminPurchasesPage() {
       />
 
       {/* financial overview — a single instrument panel, not a grid of generic cards */}
-      <section className="mb-5 border border-ink bg-ink text-white">
+      <section className="mb-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
         <div className="flex flex-wrap items-end justify-between gap-6 px-5 py-5 sm:px-6">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/50">Verified purchase value</p>
-            <p className="mt-1 font-mono text-3xl font-bold tracking-tight tabular-nums sm:text-4xl"><Money value={overview.totalVerifiedValue || 0} /></p>
-            <p className="mt-1 text-[11px] text-white/50">{overview.verified || 0} verified sale{(overview.verified || 0) === 1 ? '' : 's'} · amounts snapshotted at initiation</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted">Verified purchase value</p>
+            <p className="mt-1 font-mono text-3xl font-bold tracking-tight tabular-nums text-ink sm:text-4xl"><Money value={overview.totalVerifiedValue || 0} /></p>
+            <p className="mt-1 text-[11px] text-muted">{overview.verified || 0} verified sale{(overview.verified || 0) === 1 ? '' : 's'} · amounts snapshotted at initiation</p>
           </div>
           <div className="min-w-[220px] flex-1 sm:max-w-sm">
-            <div className="flex justify-between text-[10px] uppercase tracking-wider text-white/50"><span>Portfolio mix</span><span>{total} record{total === 1 ? '' : 's'}</span></div>
-            <div className="mt-2 flex h-2 w-full overflow-hidden bg-white/10">
+            <div className="flex justify-between text-[10px] uppercase tracking-wider text-muted"><span>Portfolio mix</span><span>{total} record{total === 1 ? '' : 's'}</span></div>
+            <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-canvas">
               {DISTRIBUTION.map((d) => {
                 const share = total ? ((overview[d.key] || 0) / total) * 100 : 0
                 return share > 0 ? <span key={d.key} className={d.color} style={{ width: `${share}%` }} title={`${d.label}: ${overview[d.key] || 0}`} /> : null
               })}
             </div>
             <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-              {DISTRIBUTION.filter((d) => overview[d.key]).map((d) => <span key={d.key} className="flex items-center gap-1 text-[10px] text-white/60"><span className={`h-1.5 w-1.5 ${d.color}`} />{d.label} {overview[d.key]}</span>)}
+              {DISTRIBUTION.filter((d) => overview[d.key]).map((d) => <span key={d.key} className="flex items-center gap-1 text-[10px] text-muted"><span className={`h-1.5 w-1.5 rounded-full ${d.color}`} />{d.label} {overview[d.key]}</span>)}
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 border-t border-white/10 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 border-t border-line sm:grid-cols-3 lg:grid-cols-6">
           {METRICS.map((m) => (
             <button key={m.key} type="button" onClick={() => setFilters((f) => ({ ...f, status: f.status === m.status ? '' : (m.status || '') }))}
-              className="border-r border-white/10 px-4 py-3 text-left last:border-r-0 hover:bg-white/5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{m.label}</p>
-              <p className="mt-1 font-mono text-lg font-bold tabular-nums">{m.combine ? awaiting : (overview[m.key] || 0)}</p>
+              className="border-r border-line px-4 py-3 text-left last:border-r-0 hover:bg-canvas/70">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">{m.label}</p>
+              <p className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">{m.combine ? awaiting : (overview[m.key] || 0)}</p>
             </button>
           ))}
         </div>
@@ -182,15 +182,15 @@ export default function AdminPurchasesPage() {
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search purchase ID, group or dealer…" aria-label="Search purchases"
-              className="h-10 w-full border border-line bg-surface pl-9 pr-9 text-sm outline-none focus:border-ink" />
-            {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink"><X className="h-4 w-4" /></button>}
+              className="h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-9 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20" />
+            {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-canvas hover:text-ink"><X className="h-4 w-4" /></button>}
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:flex">
             <Select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} aria-label="Status" className="h-10 w-full py-0 text-xs lg:w-44"><option value="">All statuses</option>{STATUS_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select>
             <Input type="date" value={filters.from} onChange={(e) => setFilter('from', e.target.value)} aria-label="From date" className="h-10 w-full py-0 text-xs" />
             <Input type="date" value={filters.to} onChange={(e) => setFilter('to', e.target.value)} aria-label="To date" className="h-10 w-full py-0 text-xs" />
             <Select value={filters.sort} onChange={(e) => setFilter('sort', e.target.value)} aria-label="Sort by" className="h-10 w-full py-0 text-xs lg:w-36"><option value="createdAt">Date</option><option value="totalAmount">Price</option><option value="status">Status</option></Select>
-            <button type="button" onClick={() => setFilter('order', filters.order === 'desc' ? 'asc' : 'desc')} className="inline-flex h-10 items-center justify-center gap-1 border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-canvas"><ArrowUpDown className="h-3.5 w-3.5" />{filters.order === 'desc' ? 'Desc' : 'Asc'}</button>
+            <button type="button" onClick={() => setFilter('order', filters.order === 'desc' ? 'asc' : 'desc')} className="inline-flex h-10 items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition hover:bg-canvas"><ArrowUpDown className="h-3.5 w-3.5" />{filters.order === 'desc' ? 'Desc' : 'Asc'}</button>
           </div>
         </div>
         {activeFilters && <button type="button" onClick={clearAll} className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-ink"><X className="h-3.5 w-3.5" /> Clear all filters</button>}
@@ -198,10 +198,10 @@ export default function AdminPurchasesPage() {
 
       {meta && !isLoading && <p className="mb-3 text-xs text-muted"><span className="font-semibold text-ink">{meta.total}</span> purchase{meta.total === 1 ? '' : 's'}{isFetching ? ' · updating…' : ''}</p>}
 
-      {isError ? <ErrorState message="Could not load purchases." onRetry={refetch} /> : isLoading ? <div className="border border-line bg-surface p-4"><SkeletonTable rows={8} /></div> : purchases.length === 0 ? (
+      {isError ? <ErrorState message="Could not load purchases." onRetry={refetch} /> : isLoading ? <div className="rounded-2xl border border-line bg-surface p-4"><SkeletonTable rows={8} /></div> : purchases.length === 0 ? (
         <EmptyState title={activeFilters ? 'No purchases match your filters' : 'No purchases recorded'} description={activeFilters ? 'Try a different search or date range.' : 'Purchases created from selected quotations will appear here.'} action={activeFilters ? <Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button> : <Button size="sm" onClick={() => setInitiating(true)}><Plus className="h-4 w-4" /> Initiate purchase</Button>} />
       ) : (
-        <div className="border border-line bg-surface">
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
               <thead>

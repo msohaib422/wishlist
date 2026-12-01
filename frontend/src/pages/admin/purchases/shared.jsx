@@ -65,7 +65,7 @@ export function Field({ label, children, className = '' }) {
 
 export function Block({ title, note, children, className = '' }) {
   return (
-    <section className={`border border-line bg-surface ${className}`}>
+    <section className={`overflow-hidden rounded-xl border border-line bg-surface ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/50 px-4 py-2.5">
         <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink-soft">{title}</h3>
         {note && <span className="text-[10px] text-muted">{note}</span>}

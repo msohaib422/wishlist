@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   Calendar, MapPin, Users, Target, Crown, Clock, Car, FileText, ShieldCheck,
-  Activity as ActivityIcon, Pencil, Ban, Trash2, UserCheck, CircleDot, Info,
+  Activity as ActivityIcon, UserCheck, CircleDot, Info,
 } from 'lucide-react'
 import api from '../../../lib/api'
 import { Modal } from '../../../components/ui/Modal'
@@ -36,7 +36,7 @@ function SectionTitle({ icon: Icon, children, hint }) {
   )
 }
 
-export default function GroupDetailsModal({ open, onOpenChange, groupId, statuses, onEdit, onForceCancel, onDelete }) {
+export default function GroupDetailsModal({ open, onOpenChange, groupId, statuses }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-group', groupId],
     queryFn: () => api.get(`/admin/groups/${groupId}`),
@@ -65,8 +65,6 @@ export default function GroupDetailsModal({ open, onOpenChange, groupId, statuse
     ? [group.vehicle.manufacturer?.name, group.vehicle.model].filter(Boolean).join(' ') + (group.vehicle.variant ? ` · ${group.vehicle.variant}` : '')
     : ''
 
-  const canCancel = group && !['completed', 'cancelled', 'no_deal', 'expired'].includes(group.status)
-
   return (
     <Modal
       open={open}
@@ -74,16 +72,7 @@ export default function GroupDetailsModal({ open, onOpenChange, groupId, statuse
       title={group?.title || 'Group details'}
       size="xl"
       dismissible
-      footer={
-        group ? (
-          <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
-            <Button variant="outline" onClick={() => { onOpenChange(false); onEdit?.(group) }}><Pencil className="h-4 w-4" /> Edit</Button>
-            <Button variant="danger" onClick={() => { onOpenChange(false); onForceCancel?.(group) }} disabled={!canCancel}><Ban className="h-4 w-4" /> Force cancel</Button>
-            <Button variant="danger" onClick={() => { onOpenChange(false); onDelete?.(group) }}><Trash2 className="h-4 w-4" /> Delete</Button>
-          </>
-        ) : null
-      }
+      footer={<Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>}
     >
       {isLoading ? (
         <div className="space-y-3"><Skeleton className="h-6 w-1/2" /><Skeleton className="h-24 w-full" /><Skeleton className="h-40 w-full" /></div>

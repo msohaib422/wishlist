@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, X, UsersRound, Filter } from 'lucide-react'
+import { Search, X, UsersRound } from 'lucide-react'
 import api from '../../lib/api'
 import { PageHeader, Pagination } from '../../components/ui/Misc'
 import { Select } from '../../components/ui/Input'
@@ -81,32 +81,31 @@ export default function AdminGroupsPage() {
         description="Browse every buying group, verify real membership, inspect full history, edit permitted details, safely archive, or force-cancel groups that violate policy."
       />
 
-      {/* toolbar: search + status filter beside each other */}
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-stretch">
-        <div className="relative w-full flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+      {/* toolbar: search + status filter beside each other, using the Vehicles tab sizing */}
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search groups..."
             aria-label="Search groups"
-            className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
+            className="h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-9 text-xs text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
           {searchInput && (
-            <button type="button" onClick={clearSearch} aria-label="Clear search" className="absolute right-2.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-canvas hover:text-ink">
+            <button type="button" onClick={clearSearch} aria-label="Clear search" className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-canvas hover:text-ink">
               <X className="h-4 w-4" />
             </button>
           )}
         </div>
-        <div className="relative w-full sm:w-56">
-          <Filter className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="h-11 pl-10 text-sm">
+        <div className="w-full sm:w-40">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="h-10 w-full py-0 text-xs">
             <option value="">All Statuses</option>
             {statusFilters.map((s) => <option key={s.key ?? s.value} value={s.value ?? s.key}>{s.label}</option>)}
           </Select>
         </div>
         {activeFilters && (
-          <button type="button" onClick={() => { clearSearch(); setStatus('') }} className="h-11 shrink-0 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-muted transition hover:border-ink/30 hover:text-ink">
+          <button type="button" onClick={() => { clearSearch(); setStatus('') }} className="h-10 shrink-0 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-muted transition hover:border-ink/30 hover:text-ink">
             Reset
           </button>
         )}
@@ -156,9 +155,6 @@ export default function AdminGroupsPage() {
         onOpenChange={(v) => !v && setViewingId(null)}
         groupId={viewingId}
         statuses={statuses}
-        onEdit={openEdit}
-        onForceCancel={(g) => setCancelling(g)}
-        onDelete={openDelete}
       />
 
       <GroupEditModal

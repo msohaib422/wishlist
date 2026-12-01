@@ -40,7 +40,7 @@ async function downloadInvoice(id, name) {
 function ActionBox({ title, description, placeholder, submitLabel, tone = 'primary', onConfirm, busy }) {
   const [value, setValue] = useState('')
   return (
-    <div className="border border-line bg-canvas/40 p-4">
+    <div className="rounded-xl border border-line bg-canvas/50 p-4">
       <p className="text-xs font-bold text-ink">{title}</p>
       {description && <p className="mt-0.5 text-[11px] text-muted">{description}</p>}
       <Textarea className="mt-3" rows={2} placeholder={placeholder} value={value} onChange={(e) => setValue(e.target.value)} />
@@ -102,22 +102,22 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
   ], [purchase])
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="Purchase record" description={purchase ? String(purchase._id) : ''} size="xl" dismissible>
+    <Modal open={open} onOpenChange={onOpenChange} title="Purchase record" description={purchase ? String(purchase._id) : ''} size="xl" dismissible className="purchases-light-modal">
       {isLoading ? <LoadingState label="Loading purchase record…" /> : isError ? <ErrorState message="Could not load this purchase." onRetry={refetch} /> : !purchase ? <EmptyState title="Purchase not found" /> : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4 border border-line bg-ink px-5 py-4 text-white">
+          <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4 text-ink">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <PurchaseStatus status={purchase.status} className="border-white/20 bg-white/10 text-white" />
-                <span className="font-mono text-[10px] text-white/60">{String(purchase._id).slice(-8).toUpperCase()}</span>
+                <PurchaseStatus status={purchase.status} />
+                <span className="font-mono text-[10px] text-muted">{String(purchase._id).slice(-8).toUpperCase()}</span>
               </div>
-              <h3 className="mt-2 truncate text-lg font-bold">{purchase.group?.title || 'Purchase'}</h3>
-              <p className="mt-0.5 text-xs text-white/60">{vehicleName} · {purchase.dealer?.businessName}</p>
+              <h3 className="mt-2 truncate text-lg font-bold text-ink">{purchase.group?.title || 'Purchase'}</h3>
+              <p className="mt-0.5 text-xs text-muted">{vehicleName} · {purchase.dealer?.businessName}</p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] uppercase tracking-wider text-white/50">Agreed amount</p>
-              <p className="font-mono text-xl font-bold tabular-nums"><Money value={purchase.totalAmount} currency={purchase.quotationSnapshot?.currency} /></p>
-              <p className="mt-0.5 text-[10px] text-white/50">Snapshot v{purchase.quotationSnapshot?.revision || 1} · not recalculated</p>
+              <p className="text-[10px] uppercase tracking-wider text-muted">Agreed amount</p>
+              <p className="font-mono text-xl font-bold tabular-nums text-ink"><Money value={purchase.totalAmount} currency={purchase.quotationSnapshot?.currency} /></p>
+              <p className="mt-0.5 text-[10px] text-muted">Snapshot v{purchase.quotationSnapshot?.revision || 1} · not recalculated</p>
             </div>
           </div>
 
@@ -165,7 +165,7 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
                 {!purchase.evidence?.length ? <EmptyState title="No evidence submitted" description="The buyer or dealer has not uploaded transaction documents yet." /> : (
                   <ul className="space-y-2">
                     {purchase.evidence.map((e) => (
-                      <li key={e._id || e.publicId} className="border border-line p-3">
+                      <li key={e._id || e.publicId} className="rounded-xl border border-line bg-surface p-3">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex min-w-0 items-start gap-3">
                             {e.resourceType === 'image' ? <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted" /> : <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" />}
@@ -176,12 +176,12 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
                             </div>
                           </div>
                           <div className="flex gap-2">
-                            <a href={e.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 border border-line px-2 py-1 text-[11px] font-semibold text-ink hover:bg-canvas"><ExternalLink className="h-3 w-3" /> Preview</a>
-                            <a href={e.url} download={e.originalName || 'evidence'} className="inline-flex items-center gap-1 border border-line px-2 py-1 text-[11px] font-semibold text-ink hover:bg-canvas"><Download className="h-3 w-3" /> Save</a>
+                            <a href={e.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-ink transition hover:bg-canvas"><ExternalLink className="h-3 w-3" /> Preview</a>
+                            <a href={e.url} download={e.originalName || 'evidence'} className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-ink transition hover:bg-canvas"><Download className="h-3 w-3" /> Save</a>
                           </div>
                         </div>
                         {e.resourceType === 'image' && e.status !== 'superseded' && (
-                          <img src={e.url} alt={e.originalName || 'Evidence'} className="mt-3 max-h-56 w-full border border-line object-contain bg-canvas/40" />
+                          <img src={e.url} alt={e.originalName || 'Evidence'} className="mt-3 max-h-56 w-full rounded-lg border border-line bg-canvas/60 object-contain" />
                         )}
                       </li>
                     ))}
@@ -219,7 +219,7 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
                 </div>
               )}
               {purchase.status === 'verified' && (
-                <p className="flex items-center gap-2 border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"><ShieldCheck className="h-4 w-4" /> Evidence approved on {formatDateTime(purchase.verifiedAt)}. The dealer invoice is now part of the permanent financial record.</p>
+                <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"><ShieldCheck className="h-4 w-4" /> Evidence approved on {formatDateTime(purchase.verifiedAt)}. The dealer invoice is now part of the permanent financial record.</p>
               )}
             </div>
           )}
@@ -251,7 +251,7 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
                     {(purchase.invoice.adjustments || []).length === 0 ? <p className="text-xs text-muted">No adjustments issued.</p> : (
                       <ul className="space-y-2">
                         {purchase.invoice.adjustments.map((a) => (
-                          <li key={a.reference} className="flex items-center justify-between gap-3 border border-line px-3 py-2 text-xs">
+                          <li key={a.reference} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas/40 px-3 py-2 text-xs">
                             <div><p className="font-mono font-bold text-ink">{a.reference}</p><p className="text-[11px] text-muted">{a.reason} · {formatDateTime(a.createdAt)}</p></div>
                             <Money value={a.amount} currency={purchase.invoice.currency} className="font-bold text-ink" />
                           </li>

@@ -46,10 +46,10 @@ export default function InitiatePurchaseModal({ open, onOpenChange, onDone }) {
   const ready = selectedGroup && buyerId
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="Initiate purchase" description="Only groups with an eligible selected quotation can initiate a purchase." size="lg" dismissible
+    <Modal open={open} onOpenChange={onOpenChange} title="Initiate purchase" description="Only groups with an eligible selected quotation can initiate a purchase." size="lg" dismissible className="purchases-light-modal"
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={create.isPending} disabled={!ready} onClick={() => create.mutate()}>Confirm & initiate</Button></>}>
       {isLoading ? <LoadingState label="Loading eligible groups…" /> : isError ? <ErrorState message="Could not load eligible groups." onRetry={refetch} /> : groups.length === 0 ? (
-        <p className="border border-dashed border-line px-4 py-8 text-center text-sm text-muted">No groups currently have an eligible selected quotation within the purchase window.</p>
+        <p className="rounded-xl border border-dashed border-line bg-canvas/50 px-4 py-8 text-center text-sm text-muted">No groups currently have an eligible selected quotation within the purchase window.</p>
       ) : (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
