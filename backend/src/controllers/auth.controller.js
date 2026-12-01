@@ -6,7 +6,7 @@ const { ok, created } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { signToken, setAuthCookie, clearAuthCookie } = require('../utils/token');
 const { sendEmail } = require('../config/email');
-const { notify } = require('../services/notification.service');
+const { notify, notifyAdmins } = require('../services/notification.service');
 const { destroyFile } = require('../config/cloudinary');
 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
@@ -41,7 +41,7 @@ const register = asyncHandler(async (req, res) => {
   });
 
   if (role === 'dealer') {
-    await Dealer.create({
+    const dealer = await Dealer.create({
       user: user._id,
       businessName,
       businessType: businessType || 'Authorized Dealer',
@@ -54,6 +54,14 @@ const register = asyncHandler(async (req, res) => {
         pincode: address.pincode,
       },
       verificationStatus: 'unverified',
+    });
+    await notifyAdmins({
+      type: 'dealer_registered',
+      title: 'New dealer registration',
+      message: `${name} registered ${businessName}. Verification documents are pending review.`,
+      data: { user: String(user._id), dealer: String(dealer._id) },
+      link: '/admin/dealers',
+      dedupeKey: `dealer-registered:${dealer._id}`,
     });
   }
 

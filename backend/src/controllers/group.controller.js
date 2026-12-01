@@ -7,6 +7,7 @@ const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { compatibility, isActiveMember, hasEverBeenMember, lockGroup } = require('../services/group.service');
+const { notifyAdmins } = require('../services/notification.service');
 const { effectiveMaxCapacity } = require('../utils/membership');
 const { progress: votingProgress } = require('../services/voting.service');
 
@@ -52,6 +53,14 @@ const create = asyncHandler(async (req, res) => {
     author: req.user._id,
     type: 'system',
     text: 'Group created. Invite other buyers to reach the target and unlock dealer quotations.',
+  });
+  await notifyAdmins({
+    type: 'group_created',
+    title: 'New buying group created',
+    message: `"${title}" was created by ${req.user.name}${city ? ` in ${city}` : ''}.`,
+    data: { group: String(g._id), createdBy: String(req.user._id) },
+    link: '/admin/groups',
+    dedupeKey: `group-created:${g._id}`,
   });
   const full = await Group.findById(g._id).populate(GROUP_POPULATE);
   return created(res, { group: await enrich(full, req.user) }, 'Group created successfully');

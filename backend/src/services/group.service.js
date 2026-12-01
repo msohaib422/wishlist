@@ -5,7 +5,7 @@ const Purchase = require('../models/Purchase');
 const GroupMessage = require('../models/GroupMessage');
 const { getSetting } = require('./settings.service');
 const { effectiveMinMembers } = require('../utils/membership');
-const { notifyMany, notify } = require('./notification.service');
+const { notifyMany, notify, notifyAdmins } = require('./notification.service');
 const { expireOffers } = require('./offer.service');
 const { activeMemberIds, finalizeVoting } = require('./voting.service');
 const logger = require('../utils/logger');
@@ -61,6 +61,14 @@ async function lockGroup(group) {
     data: { group: String(group._id) },
     link: `/groups/${group._id}`,
   });
+  await notifyAdmins({
+    type: 'group_status',
+    title: 'Group locked — quotation window open',
+    message: `"${group.title}" reached its target and is now accepting dealer quotations.`,
+    data: { group: String(group._id), status: 'locked' },
+    link: '/admin/groups',
+    dedupeKey: `group-locked:${group._id}`,
+  });
   return true;
 }
 
@@ -76,6 +84,14 @@ async function expireGroup(group) {
     message: `"${group.title}" did not reach its target before the joining deadline.`,
     data: { group: String(group._id) },
     link: `/groups/${group._id}`,
+  });
+  await notifyAdmins({
+    type: 'group_status',
+    title: 'Group expired',
+    message: `"${group.title}" closed because the joining deadline passed.`,
+    data: { group: String(group._id), status: 'expired' },
+    link: '/admin/groups',
+    dedupeKey: `group-expired:${group._id}`,
   });
   return true;
 }
@@ -108,6 +124,14 @@ async function openVoting(group) {
     data: { group: String(group._id), round: 1 },
     link: `/groups/${group._id}/vote`,
   });
+  await notifyAdmins({
+    type: 'group_status',
+    title: 'Group voting opened',
+    message: `Voting is now open for "${group.title}".`,
+    data: { group: String(group._id), status: 'voting' },
+    link: '/admin/groups',
+    dedupeKey: `group-voting:${group._id}:1`,
+  });
   return true;
 }
 
@@ -123,6 +147,14 @@ async function closeNoDeal(group, reason) {
     message: `"${group.title}" closed without any valid dealer quotation.`,
     data: { group: String(group._id) },
     link: `/groups/${group._id}`,
+  });
+  await notifyAdmins({
+    type: 'group_status',
+    title: 'Group closed without a deal',
+    message: `"${group.title}" was closed because no valid quotation was available.`,
+    data: { group: String(group._id), status: 'no_deal' },
+    link: '/admin/groups',
+    dedupeKey: `group-no-deal:${group._id}`,
   });
   return true;
 }
@@ -156,6 +188,14 @@ async function checkCompletion(group) {
         data: { group: String(group._id) },
         link: `/groups/${group._id}`,
       });
+      await notifyAdmins({
+        type: 'group_status',
+        title: 'Group completed',
+        message: `All purchases in "${group.title}" are verified.`,
+        data: { group: String(group._id), status: 'completed' },
+        link: '/admin/groups',
+        dedupeKey: `group-completed:${group._id}`,
+      });
       return { outcome: 'completed' };
     }
     return { outcome: 'ignored' };
@@ -173,6 +213,14 @@ async function checkCompletion(group) {
         message: `"${group.title}" closed because not all purchases were verified in time.`,
         data: { group: String(group._id) },
         link: `/groups/${group._id}`,
+      });
+      await notifyAdmins({
+        type: 'group_status',
+        title: 'Group purchase window closed',
+        message: `"${group.title}" closed because not all purchases were verified in time.`,
+        data: { group: String(group._id), status: 'no_deal' },
+        link: '/admin/groups',
+        dedupeKey: `group-purchase-deadline:${group._id}`,
       });
       return { outcome: 'no_deal', reason: 'purchase_deadline_missed' };
     }

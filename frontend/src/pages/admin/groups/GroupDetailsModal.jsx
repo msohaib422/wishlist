@@ -71,7 +71,7 @@ export default function GroupDetailsModal({ open, onOpenChange, groupId, statuse
       onOpenChange={onOpenChange}
       title={group?.title || 'Group details'}
       size="xl"
-      dismissible
+      dismissible={false}
       footer={<Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>}
     >
       {isLoading ? (

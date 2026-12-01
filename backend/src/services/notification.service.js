@@ -30,15 +30,22 @@ async function notify(recipientOrOptions, options) {
 
   let notification;
   try {
-    notification = await Notification.create({
-      recipient,
-      type,
-      title,
-      message,
-      data,
-      link,
-    });
+    if (dedupeKey) {
+      // Atomic upsert: concurrent/repeated calls for the same event keep a
+      // single persisted record instead of creating duplicates.
+      notification = await Notification.findOneAndUpdate(
+        { recipient, dedupeKey },
+        { $setOnInsert: { recipient, type, title, message, data, link, dedupeKey } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    } else {
+      notification = await Notification.create({ recipient, type, title, message, data, link });
+    }
   } catch (err) {
+    if (err?.code === 11000 && dedupeKey) {
+      notification = await Notification.findOne({ recipient, dedupeKey });
+      if (notification) return notification;
+    }
     logger.error(`Failed to persist notification to ${recipient}: ${err.message}`);
     return null;
   }
@@ -91,6 +98,13 @@ async function notifyMany(recipients, payload) {
   return Promise.all(unique.map((recipient) => notify({ ...payload, recipient })));
 }
 
+/** Active administrators only — the single shared admin-fanout helper. */
+async function notifyAdmins(payload) {
+  const admins = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
+  if (!admins.length) return [];
+  return notifyMany(admins.map((a) => String(a._id)), payload);
+}
+
 async function markRead(notificationId, userId) {
   return Notification.findOneAndUpdate(
     { _id: notificationId, recipient: userId },
@@ -103,4 +117,4 @@ async function markAllRead(userId) {
   return Notification.updateMany({ recipient: userId, read: false }, { $set: { read: true, readAt: new Date() } });
 }
 
-module.exports = { notify, notifyMany, markRead, markAllRead };
+module.exports = { notify, notifyMany, notifyAdmins, markRead, markAllRead };

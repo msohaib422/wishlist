@@ -11,8 +11,7 @@ const { getSettings, setSettings } = require('../services/settings.service');
 const { adminOverview } = require('../services/analytics.service');
 const { runLifecycle } = require('../services/group.service');
 const { markBillStatus } = require('../services/billing.service');
-const { notify, notifyMany } = require('../services/notification.service');
-const { notifyAdmins } = require('../services/offer.service');
+const { notify, notifyMany, notifyAdmins } = require('../services/notification.service');
 const { activeMemberIds } = require('../services/voting.service');
 const Purchase = require('../models/Purchase');
 const GroupMember = require('../models/GroupMember');
@@ -183,7 +182,7 @@ const dealerDecision = asyncHandler(async (req, res) => {
   });
   await audit({ actor: req.user._id, action: `dealer.${decision}`, targetType: 'Dealer', targetId: String(dealer._id), metadata: { reason }, ip: req.ip });
   // dealer verification affects quotation eligibility — notify admins (no duplicate spam; one event)
-  await notifyAdmins({ type: 'system', title: 'Dealer verification updated', message: `Dealer verification status is now ${decision}.`, data: { dealer: String(dealer._id) }, link: '/admin/offers' });
+  await notifyAdmins({ type: 'system', title: 'Dealer verification updated', message: `Dealer verification status is now ${decision}.`, data: { dealer: String(dealer._id) }, link: '/admin/dealers', dedupeKey: `dealer-verification-admin:${dealer._id}:${dealer.reviewedAt.getTime()}` });
   return ok(res, { dealer }, 'Dealer verification updated');
 });
 
@@ -487,6 +486,14 @@ const deleteGroup = asyncHandler(async (req, res) => {
     metadata: { title: group.title, status: group.status, mode: 'soft_delete_archive', preserved },
     ip: req.ip,
   });
+  await notifyAdmins({
+    type: 'group_status',
+    title: 'Group archived',
+    message: `"${group.title}" was archived by an administrator. All historical records are preserved.`,
+    data: { group: String(group._id), status: group.status },
+    link: '/admin/groups',
+    dedupeKey: `group-archived:${group._id}:${now.getTime()}`,
+  });
 
   return ok(
     res,
@@ -554,6 +561,14 @@ const forceCancelGroup = asyncHandler(async (req, res) => {
     message: `"${group.title}" has been cancelled by an administrator. Reason: ${reason}`,
     data: { group: String(group._id), reason, cancelledAt: now, cancelledBy: String(req.user._id) },
     link: `/groups/${group._id}`,
+  });
+  await notifyAdmins({
+    type: 'group_status',
+    title: 'Group force-cancelled',
+    message: `"${group.title}" was cancelled by an administrator. Reason: ${reason}`,
+    data: { group: String(group._id), status: 'cancelled', cancelledBy: String(req.user._id) },
+    link: '/admin/groups',
+    dedupeKey: `group-force-cancel:${group._id}:${now.getTime()}`,
   });
 
   // administrative activity history

@@ -31,14 +31,15 @@ const EMPTY_FILTERS = {
   groupStatus: '', location: '', activeBuyingGroups: '', flagged: '',
 }
 
-function Stat({ label, value, icon: Icon, active, onClick, tone = 'ink' }) {
+function Stat({ label, value, icon: Icon, active, onClick, tone = 'ink', hint }) {
   return (
-    <button type="button" onClick={onClick} className={`rounded-2xl border bg-surface p-4 text-left transition hover:border-ink/30 ${active ? 'border-ink ring-2 ring-ink/10' : 'border-line'}`}>
+    <button type="button" onClick={onClick} title={hint} className={`rounded-2xl border bg-surface p-4 text-left transition hover:border-ink/30 ${active ? 'border-ink ring-2 ring-ink/10' : 'border-line'}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold uppercase tracking-wide text-muted">{label}</span>
         {Icon && <Icon className={`h-4 w-4 ${tone === 'danger' ? 'text-danger' : tone === 'success' ? 'text-emerald-600' : 'text-muted'}`} />}
       </div>
       <p className="mt-2 text-2xl font-extrabold text-ink">{value}</p>
+      {hint && <p className="mt-1 text-[10px] font-normal leading-tight text-muted">{hint}</p>}
     </button>
   )
 }
@@ -402,7 +403,7 @@ export default function AdminOffersPage() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <Stat label="Submitted" value={analytics.totalQuotationsSubmitted ?? 0} />
           <Stat label="Revisions" value={analytics.totalRevisions ?? 0} />
-          <Stat label="Avg / group" value={analytics.averageQuotationsPerGroup != null ? analytics.averageQuotationsPerGroup.toFixed(1) : '—'} />
+          <Stat label="Avg. Quotations / Group" value={analytics.averageQuotationsPerGroup != null ? analytics.averageQuotationsPerGroup.toFixed(1) : '—'} hint="Average number of dealer quotations received per buying group." />
           <Stat label="Active dealers" value={analytics.activeDealerParticipation ?? 0} />
           <Stat label="Avg price" value={analytics.averageFinalPrice != null ? formatINR(Math.round(analytics.averageFinalPrice)) : '—'} />
           <Stat label="Avg discount" value={analytics.averageDiscount != null ? formatINR(Math.round(analytics.averageDiscount)) : '—'} />

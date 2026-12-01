@@ -8,7 +8,7 @@ const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const DealerInvoice = require('../models/DealerInvoice');
 const { uploadBuffer } = require('../config/cloudinary');
-const { notify, notifyMany } = require('./notification.service');
+const { notify, notifyMany, notifyAdmins } = require('./notification.service');
 const { isActiveMember, checkCompletion } = require('./group.service');
 const { generateBillForPurchase } = require('./billing.service');
 const { generateDealerInvoice } = require('./invoice.service');
@@ -26,11 +26,6 @@ const PURCHASE_POPULATE = [
   { path: 'verifiedBy', select: 'name email' },
   { path: 'invoice' },
 ];
-
-async function notifyAdmins(payload) {
-  const admins = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
-  await notifyMany(admins.map((a) => String(a._id)), payload);
-}
 
 async function dealerUser(dealerId) {
   const dealer = await Dealer.findById(dealerId).populate('user', '_id').lean();
@@ -178,6 +173,14 @@ async function initiate({ group, offer, buyer, note = '', actor = null, ip = '' 
     data: { purchase: String(purchase._id) },
     link: `/purchases/${purchase._id}`,
   });
+  await notifyAdmins({
+    type: 'purchase_initiated',
+    title: 'Purchase initiated',
+    message: `A purchase for "${group.title}" was initiated and sent to the dealer for confirmation.`,
+    data: { purchase: String(purchase._id), group: String(purchase.group?._id || purchase.group || '') },
+    link: '/admin/purchases',
+    dedupeKey: `purchase-initiated:${purchase._id}`,
+  });
   if (actor) {
     await writeAudit({ actor, action: 'purchase.admin_initiated', purchase, note, ip, metadata: { toStatus: 'pending_dealer_confirmation' } });
   }
@@ -214,6 +217,14 @@ async function dealerConfirm(purchase, note, actor) {
     link: `/purchases/${purchase._id}`,
     email: true,
   });
+  await notifyAdmins({
+    type: 'purchase_confirmed',
+    title: 'Dealer confirmed a purchase',
+    message: `The dealer confirmed the purchase for "${purchase.group?.title || 'a group'}". Payment evidence is now expected.`,
+    data: { purchase: String(purchase._id), group: String(purchase.group?._id || purchase.group || '') },
+    link: '/admin/purchases',
+    dedupeKey: `purchase-confirmed:${purchase._id}`,
+  });
   return purchase;
 }
 
@@ -243,6 +254,7 @@ async function dealerDecline(purchase, reason, actor, ip = '') {
     message: `A dealer declined a purchase. Reason: ${reason}`,
     data: { purchase: String(purchase._id), group: String(purchase.group) },
     link: '/admin/purchases',
+    dedupeKey: `purchase-declined:${purchase._id}`,
   });
   return purchase;
 }
@@ -298,6 +310,7 @@ async function persistEvidence(purchase, files, meta, actor) {
     message: `${files.length} document(s) submitted for "${purchase.group?.title || 'a purchase'}", awaiting verification.`,
     data: { purchase: String(purchase._id) },
     link: '/admin/purchases',
+    dedupeKey: `purchase-evidence:${purchase._id}:${purchase.evidence.length}`,
   });
   await notify(purchase.buyer, {
     type: 'purchase_status',
@@ -377,6 +390,14 @@ async function adminSetStatus(purchase, status, note, adminId, ip = '') {
       data: { purchase: String(purchase._id) },
       link: `/purchases/${purchase._id}`,
     });
+    await notifyAdmins({
+      type: 'purchase_status',
+      title: 'Purchase verification started',
+      message: `Evidence for "${purchase.group?.title || 'a purchase'}" is now under verification.`,
+      data: { purchase: String(purchase._id) },
+      link: '/admin/purchases',
+      dedupeKey: `purchase-verification:${purchase._id}:under_verification:${purchase.verification?.resubmissionCount || 0}`,
+    });
     return purchase;
   }
 
@@ -423,6 +444,14 @@ async function adminSetStatus(purchase, status, note, adminId, ip = '') {
       email: true,
     });
   }
+  await notifyAdmins({
+    type: 'purchase_verified',
+    title: 'Purchase verified',
+    message: `A purchase for "${purchase.group?.title || 'a group'}" was verified and its dealer invoice was issued.`,
+    data: { purchase: String(purchase._id), invoice: String(result?._id || purchase.invoice || '') },
+    link: '/admin/purchases',
+    dedupeKey: `purchase-verified:${purchase._id}`,
+  });
   return purchase;
 }
 
@@ -449,6 +478,14 @@ async function requestEvidence(purchase, reason, adminId, ip = '') {
     data: { purchase: String(purchase._id) },
     link: `/purchases/${purchase._id}`,
     email: true,
+  });
+  await notifyAdmins({
+    type: 'purchase_status',
+    title: 'Additional evidence requested',
+    message: `Evidence was requested for "${purchase.group?.title || 'a purchase'}". Reason: ${reason}`,
+    data: { purchase: String(purchase._id) },
+    link: '/admin/purchases',
+    dedupeKey: `purchase-evidence-requested:${purchase._id}:${purchase.verification?.resubmissionCount || 0}`,
   });
   return purchase;
 }
@@ -479,6 +516,14 @@ async function rejectEvidence(purchase, reason, adminId, ip = '') {
     link: `/purchases/${purchase._id}`,
     email: true,
   });
+  await notifyAdmins({
+    type: 'purchase_status',
+    title: 'Purchase evidence rejected',
+    message: `Evidence for "${purchase.group?.title || 'a purchase'}" was rejected. Reason: ${reason}`,
+    data: { purchase: String(purchase._id) },
+    link: '/admin/purchases',
+    dedupeKey: `purchase-evidence-rejected:${purchase._id}:${purchase.verification?.resubmissionCount || 0}`,
+  });
   return purchase;
 }
 
@@ -498,6 +543,14 @@ async function cancel(purchase, reason, actor, ip = '') {
     message: `Your purchase was cancelled. Reason: ${reason}`,
     data: { purchase: String(purchase._id) },
     link: `/purchases/${purchase._id}`,
+  });
+  await notifyAdmins({
+    type: 'purchase_status',
+    title: 'Purchase cancelled',
+    message: `A purchase for "${purchase.group?.title || 'a group'}" was cancelled. Reason: ${reason}`,
+    data: { purchase: String(purchase._id) },
+    link: '/admin/purchases',
+    dedupeKey: `purchase-cancelled:${purchase._id}:${purchase.cancelledAt?.getTime() || Date.now()}`,
   });
   return purchase;
 }

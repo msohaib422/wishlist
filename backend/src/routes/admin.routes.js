@@ -2,6 +2,7 @@ const router = require('express').Router();
 const ctrl = require('../controllers/admin.controller');
 const ctrlQuotation = require('../controllers/adminQuotation.controller');
 const ctrlPurchase = require('../controllers/purchase.controller');
+const ctrlNotification = require('../controllers/notification.controller');
 const { protect, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
 const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema, adminGroupQuerySchema, adminGroupUpdateSchema, adminQuotationQuerySchema, adminFlagSchema, adminFlagResolveSchema, adminOfferWithdrawSchema, adminPurchaseQuerySchema, adminPurchaseInitiateSchema, purchaseAdjustmentSchema } = require('../utils/validators');
@@ -45,6 +46,12 @@ router.get('/purchases/overview', ctrlPurchase.adminOverview);
 router.get('/purchases/eligible', ctrlPurchase.adminEligible);
 router.post('/purchases/initiate', validate(adminPurchaseInitiateSchema), ctrlPurchase.adminInitiate);
 router.post('/purchases/:id/invoice/adjustment', validate(idParam, 'params'), validate(purchaseAdjustmentSchema), ctrlPurchase.addAdjustment);
+
+/* Notifications: admin-only access to the signed-in administrator's own inbox */
+router.get('/notifications', ctrlNotification.list);
+router.get('/notifications/unread-count', ctrlNotification.unreadCount);
+router.post('/notifications/read-all', ctrlNotification.readAll);
+router.post('/notifications/:id/read', validate(idParam, 'params'), ctrlNotification.readOne);
 
 router.get('/settings', ctrl.getSettingsCtrl);
 router.put('/settings', validate(settingsUpdateSchema), ctrl.updateSettings);
