@@ -129,8 +129,9 @@ const myAnalytics = asyncHandler(async (req, res) => {
 const myReceivedReviews = asyncHandler(async (req, res) => {
   const dealer = await Dealer.findOne({ user: req.user._id });
   if (!dealer) throw ApiError.notFound('Dealer profile not found');
-  const items = await Review.find({ targetType: 'dealer', dealer: dealer._id })
+  const items = await Review.find({ dealer: dealer._id })
     .populate('reviewer', 'name avatar')
+    .populate('vehicle', 'model variant')
     .sort({ createdAt: -1 })
     .lean();
   return ok(res, { items });

@@ -323,15 +323,20 @@ const adminPurchaseQuerySchema = z.object({
 });
 
 /* -------------------------- reviews / reports ----------------------- */
-const createReviewSchema = z.object({
-  targetType: z.enum(['dealer', 'vehicle']),
-  dealer: objectId.optional(),
-  vehicle: objectId.optional(),
-  group: objectId.optional(),
-  rating: z.coerce.number().int().min(1).max(5),
-  title: z.string().max(140).optional(),
-  comment: z.string().trim().min(5).max(2000),
-});
+const createReviewSchema = z
+  .object({
+    targetType: z.enum(['dealer', 'vehicle']),
+    dealer: objectId.optional(),
+    vehicle: objectId.optional(),
+    group: objectId.optional(),
+    rating: z.coerce.number().int().min(1).max(5),
+    title: z.string().max(140).optional(),
+    comment: z.string().trim().min(5).max(2000),
+  })
+  .superRefine((value, ctx) => {
+    const field = value.targetType === 'dealer' ? 'dealer' : 'vehicle';
+    if (!value[field]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: `${field} is required` });
+  });
 const createReportSchema = z.object({
   targetType: z.enum(['dealer', 'vehicle', 'group', 'offer', 'user', 'purchase']),
   targetId: objectId,
@@ -342,6 +347,16 @@ const moderationSchema = z.object({
   status: z.enum(['approved', 'rejected', 'resolved', 'dismissed', 'investigating', 'open']),
   reason: z.string().max(1000).optional(),
 });
+const reportUpdateSchema = z
+  .object({
+    status: z.enum(['open', 'investigating', 'resolved', 'dismissed']),
+    reason: z.string().trim().max(1000).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (['resolved', 'dismissed'].includes(value.status) && !value.reason) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reason'], message: 'A resolution note is required when closing a report' });
+    }
+  });
 
 /* --------------------------- dealer / admin ------------------------- */
 const dealerVerificationSchema = z.object({
@@ -464,6 +479,7 @@ module.exports = {
   createReviewSchema,
   createReportSchema,
   moderationSchema,
+  reportUpdateSchema,
   dealerVerificationSchema,
   verificationDecisionSchema,
   adminUserUpdateSchema,

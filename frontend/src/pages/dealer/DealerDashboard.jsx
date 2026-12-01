@@ -13,7 +13,7 @@ import Button from '../../components/ui/Button'
 export default function DealerDashboard() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
-  const { data: analytics, isLoading } = useQuery({ queryKey: ['dealer', 'analytics'], queryFn: () => api.get('/dealer/analytics/me') })
+  const { data: analytics, isLoading } = useQuery({ queryKey: ['dealer', 'analytics'], queryFn: () => api.get('/dealers/analytics/me') })
   const { data: offers } = useQuery({ queryKey: ['offers', 'mine'], queryFn: () => api.get('/offers/mine?limit=5') })
   const { data: purchases } = useQuery({ queryKey: ['purchases', 'dealer'], queryFn: () => api.get('/purchases/dealer/list?limit=5') })
   const a = analytics?.data?.analytics

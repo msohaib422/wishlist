@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Heart, UsersRound, Gauge, Fuel, Settings2, CalendarDays, Armchair, Palette, Star, ArrowLeft, Plus } from 'lucide-react'
+import { Heart, UsersRound, Gauge, Fuel, Settings2, CalendarDays, Armchair, Palette, Star, ArrowLeft, Plus, Flag } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
@@ -124,6 +124,12 @@ export default function VehicleDetailPage() {
                 <Button variant="outline" className="w-full" onClick={() => user ? toggle.mutate() : navigate('/login')}>
                   <Heart className={cn('h-4 w-4', saved && 'fill-danger text-danger')} /> {saved ? 'Saved to wishlist' : 'Add to wishlist'}
                 </Button>
+                {(!user || user.role === 'buyer') && <Button variant="outline" className="w-full" onClick={() => user ? navigate(`/app/reviews?vehicle=${id}`) : navigate('/login')}>
+                  <Star className="h-4 w-4" /> Write a review
+                </Button>}
+                {(!user || user.role === 'buyer') && <Button variant="ghost" className="w-full" onClick={() => user ? navigate(`/app/reviews?reportVehicle=${id}`) : navigate('/login')}>
+                  <Flag className="h-4 w-4" /> Report this vehicle
+                </Button>}
                 <Button variant="ghost" className="w-full" onClick={() => navigate('/how-it-works')}><Plus className="h-4 w-4" /> How group buying works</Button>
               </CardBody>
             </Card>

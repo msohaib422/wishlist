@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Heart, Gauge, Fuel, Settings2 } from 'lucide-react'
+import { Heart, Gauge, Fuel, Settings2, Star, Flag } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import api from '../lib/api'
@@ -67,7 +67,21 @@ export default function VehicleCard({ vehicle, saved = false, compact = false })
             <p className="text-[10px] uppercase tracking-wide text-muted">Ex-showroom</p>
             <p className="text-lg font-extrabold text-ink">{formatINR(vehicle.exShowroomPrice, true)}</p>
           </div>
-          <span className="text-xs font-semibold text-accent-dark group-hover:underline">View details →</span>
+          <div className="flex items-center gap-2">
+            {(!user || user.role === 'buyer') && <button
+              onClick={(e) => { e.stopPropagation(); user ? navigate(`/app/reviews?vehicle=${vehicle._id}`) : navigate('/login') }}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-accent-dark hover:bg-accent/10"
+            >
+              <Star className="h-3.5 w-3.5" /> Review
+            </button>}
+            {(!user || user.role === 'buyer') && <button
+              onClick={(e) => { e.stopPropagation(); user ? navigate(`/app/reviews?reportVehicle=${vehicle._id}`) : navigate('/login') }}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-canvas hover:text-ink"
+            >
+              <Flag className="h-3.5 w-3.5" /> Report
+            </button>}
+            <span className="text-xs font-semibold text-accent-dark group-hover:underline">View details →</span>
+          </div>
         </div>
       </div>
     </article>
