@@ -11,6 +11,7 @@ const eligibleGroups = asyncHandler(async (req, res) => {
   const groups = await Group.find({
     status: 'locked',
     quoteDeadline: { $gt: now },
+    isDeleted: { $ne: true },
   })
     .populate({ path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } })
     .sort({ quoteDeadline: 1 })
@@ -28,7 +29,7 @@ const eligibleGroups = asyncHandler(async (req, res) => {
 });
 
 const submit = asyncHandler(async (req, res) => {
-  const group = await Group.findById(req.params.groupId);
+  const group = await Group.findOne({ _id: req.params.groupId, isDeleted: { $ne: true } });
   if (!group) throw ApiError.notFound('Group not found');
   if (group.status !== 'locked') throw ApiError.badRequest('Quotations are only accepted for locked groups');
   if (!group.quoteDeadline || group.quoteDeadline.getTime() <= Date.now()) {
@@ -71,6 +72,7 @@ const revise = asyncHandler(async (req, res) => {
   if (!offer) throw ApiError.notFound('Offer not found');
   if (String(offer.dealer) !== String(req.dealer._id)) throw ApiError.forbidden('This offer does not belong to your dealership');
   if (!['active', 'expired'].includes(offer.status)) throw ApiError.badRequest('A selected or withdrawn offer cannot be revised');
+  if (offer.group.isDeleted) throw ApiError.badRequest('This group is no longer active');
   if (offer.group.status !== 'locked') throw ApiError.badRequest('The quotation window is closed for this group');
   if (!offer.group.quoteDeadline || offer.group.quoteDeadline.getTime() <= Date.now()) {
     throw ApiError.badRequest('The quotation window has closed');
@@ -81,10 +83,13 @@ const revise = asyncHandler(async (req, res) => {
 });
 
 const withdraw = asyncHandler(async (req, res) => {
-  const offer = await DealerOffer.findById(req.params.id);
+  const offer = await DealerOffer.findById(req.params.id).populate('group', 'status isDeleted');
   if (!offer) throw ApiError.notFound('Offer not found');
   if (String(offer.dealer) !== String(req.dealer._id)) throw ApiError.forbidden('This offer does not belong to your dealership');
   if (!['active', 'expired'].includes(offer.status)) throw ApiError.badRequest('This offer cannot be withdrawn');
+  if (offer.group?.isDeleted || ['cancelled', 'completed', 'no_deal', 'expired'].includes(offer.group?.status)) {
+    throw ApiError.badRequest('This group is closed; quotations cannot be modified');
+  }
   offer.status = 'withdrawn';
   await offer.save();
   return ok(res, null, 'Offer withdrawn');

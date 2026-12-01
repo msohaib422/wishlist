@@ -7,6 +7,7 @@ const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { compatibility, isActiveMember, hasEverBeenMember, lockGroup } = require('../services/group.service');
+const { effectiveMaxCapacity } = require('../utils/membership');
 const { progress: votingProgress } = require('../services/voting.service');
 
 const GROUP_POPULATE = [
@@ -58,7 +59,7 @@ const create = asyncHandler(async (req, res) => {
 
 const list = asyncHandler(async (req, res) => {
   const q = req.query || {};
-  const filter = {};
+  const filter = { isDeleted: { $ne: true } };
   if (q.status) filter.status = q.status;
   else filter.status = { $in: ['forming', 'locked', 'voting', 'deal_selected'] };
   if (q.vehicle) filter.vehicle = q.vehicle;
@@ -99,13 +100,14 @@ const myGroups = asyncHandler(async (req, res) => {
   const ids = memberships.map((m) => m.group);
   const groupFilter = { _id: { $in: ids } };
   if (q.status) groupFilter.status = q.status;
+  groupFilter.isDeleted = { $ne: true };
   const groups = await Group.find(groupFilter).populate(GROUP_POPULATE).sort({ createdAt: -1 }).lean();
   const items = await Promise.all(groups.map((g) => enrich(g, req.user)));
   return ok(res, { items });
 });
 
 const getById = asyncHandler(async (req, res) => {
-  const group = await Group.findById(req.params.id).populate(GROUP_POPULATE);
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).populate(GROUP_POPULATE);
   if (!group) throw ApiError.notFound('Group not found');
   const data = await enrich(group, req.user || null);
   const members = await GroupMember.find({ group: group._id, status: 'active' })
@@ -134,11 +136,12 @@ const getById = asyncHandler(async (req, res) => {
 });
 
 const join = asyncHandler(async (req, res) => {
-  const group = await Group.findById(req.params.id);
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
   if (!group) throw ApiError.notFound('Group not found');
   if (group.status !== 'forming') throw ApiError.badRequest('This group is no longer accepting members');
   if (group.joinDeadline.getTime() <= Date.now()) throw ApiError.badRequest('The joining deadline has passed');
-  if (group.memberCount >= group.targetSize) throw ApiError.badRequest('This group is already full');
+  const capacity = effectiveMaxCapacity(group); // null = unlimited
+  if (capacity != null && group.memberCount >= capacity) throw ApiError.badRequest('This group is already full');
 
   const c = compatibility(req.user, group);
   if (!c.compatible) throw ApiError.forbidden(`You are not compatible with this group: ${c.reasons.join(', ')}`);
@@ -146,8 +149,9 @@ const join = asyncHandler(async (req, res) => {
     throw ApiError.conflict('You have already joined or left this group');
   }
 
+  const capMatch = capacity == null ? {} : { memberCount: { $lt: capacity } };
   const updated = await Group.findOneAndUpdate(
-    { _id: group._id, status: 'forming', joinDeadline: { $gt: new Date() }, memberCount: { $lt: group.targetSize } },
+    { _id: group._id, status: 'forming', joinDeadline: { $gt: new Date() }, ...capMatch },
     { $inc: { memberCount: 1 } },
     { new: true }
   );
@@ -167,7 +171,8 @@ const join = asyncHandler(async (req, res) => {
     text: `${req.user.name} joined the group. ${updated.memberCount}/${updated.targetSize} members.`,
   });
 
-  if (updated.memberCount >= updated.targetSize) await lockGroup(updated);
+  const lockAt = effectiveMaxCapacity(updated); // null = unlimited -> no count-based lock
+  if (lockAt != null && updated.memberCount >= lockAt) await lockGroup(updated);
 
   return ok(res, { groupId: String(group._id), memberCount: updated.memberCount }, 'Joined the group successfully');
 });
@@ -202,8 +207,12 @@ const listMessages = asyncHandler(async (req, res) => {
   return ok(res, { messages });
 });
 
+const TERMINAL_STATUS = ['completed', 'cancelled', 'no_deal', 'expired'];
 const postMessage = asyncHandler(async (req, res) => {
   const { text, type } = req.body;
+  const group = await Group.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).select('status').lean();
+  if (!group) throw ApiError.notFound('Group not found');
+  if (TERMINAL_STATUS.includes(group.status)) throw ApiError.badRequest('This group is closed; no further participation is allowed');
   if (!(await isActiveMember(req.params.id, req.user._id))) {
     throw ApiError.forbidden('Only active group members can post');
   }

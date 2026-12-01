@@ -9,7 +9,7 @@ const { isActiveMember } = require('../services/group.service');
 const { progress, activeMemberIds } = require('../services/voting.service');
 
 const cast = asyncHandler(async (req, res) => {
-  const group = await Group.findById(req.params.groupId);
+  const group = await Group.findOne({ _id: req.params.groupId, isDeleted: { $ne: true } });
   if (!group) throw ApiError.notFound('Group not found');
   if (group.status !== 'voting') throw ApiError.badRequest('Voting is not open for this group');
   if (!group.voteDeadline || group.voteDeadline.getTime() <= Date.now()) {

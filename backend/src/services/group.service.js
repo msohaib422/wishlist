@@ -4,6 +4,7 @@ const DealerOffer = require('../models/DealerOffer');
 const Purchase = require('../models/Purchase');
 const GroupMessage = require('../models/GroupMessage');
 const { getSetting } = require('./settings.service');
+const { effectiveMinMembers } = require('../utils/membership');
 const { notifyMany, notify } = require('./notification.service');
 const { activeMemberIds, finalizeVoting } = require('./voting.service');
 const logger = require('../utils/logger');
@@ -183,7 +184,7 @@ async function advanceGroup(group) {
   const now = Date.now();
   try {
     if (group.status === 'forming' && group.joinDeadline && group.joinDeadline.getTime() <= now) {
-      if (group.memberCount >= group.targetSize) return { id: group._id, result: (await lockGroup(group)) ? 'locked' : 'noop' };
+      if (group.memberCount >= effectiveMinMembers(group)) return { id: group._id, result: (await lockGroup(group)) ? 'locked' : 'noop' };
       return { id: group._id, result: (await expireGroup(group)) ? 'expired' : 'noop' };
     }
     if (group.status === 'locked' && group.quoteDeadline && group.quoteDeadline.getTime() <= now) {
@@ -213,6 +214,7 @@ async function advanceGroup(group) {
 async function runLifecycle() {
   const now = new Date();
   const groups = await Group.find({
+    isDeleted: { $ne: true },
     $or: [
       { status: 'forming', joinDeadline: { $lte: now } },
       { status: 'locked', quoteDeadline: { $lte: now } },

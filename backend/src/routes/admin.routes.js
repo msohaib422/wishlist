@@ -2,7 +2,7 @@ const router = require('express').Router();
 const ctrl = require('../controllers/admin.controller');
 const { protect, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema } = require('../utils/validators');
+const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema, adminGroupQuerySchema, adminGroupUpdateSchema } = require('../utils/validators');
 
 router.use(protect, authorize('admin'));
 
@@ -16,7 +16,13 @@ router.patch('/users/:id/verify', validate(idParam, 'params'), ctrl.userDecision
 router.get('/dealers', ctrl.listDealers);
 router.patch('/dealers/:id', validate(idParam, 'params'), validate(adminDealerUpdateSchema), ctrl.updateDealer);
 router.patch('/dealers/:id/decision', validate(idParam, 'params'), validate(verificationDecisionSchema), ctrl.dealerDecision);
-router.get('/groups', ctrl.listGroups);
+router.get('/groups', validate(adminGroupQuerySchema, 'query'), ctrl.listGroups);
+router.get('/groups/statuses', ctrl.listGroupStatuses);
+router.get('/groups/:id', validate(idParam, 'params'), ctrl.getGroup);
+router.get('/groups/:id/members', validate(idParam, 'params'), ctrl.listGroupMembers);
+router.get('/groups/:id/activity', validate(idParam, 'params'), ctrl.listGroupActivity);
+router.patch('/groups/:id', validate(idParam, 'params'), validate(adminGroupUpdateSchema), ctrl.updateGroup);
+router.delete('/groups/:id', validate(idParam, 'params'), ctrl.deleteGroup);
 router.post('/groups/:id/cancel', validate(idParam, 'params'), validate(adminCancelSchema), ctrl.forceCancelGroup);
 router.post('/lifecycle', ctrl.triggerLifecycle);
 router.get('/offers', ctrl.listOffers);
