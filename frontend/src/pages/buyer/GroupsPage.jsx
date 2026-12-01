@@ -7,13 +7,14 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { UsersRound, Plus, MapPin, Clock, ArrowRight, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
+import { useAuthStore } from '../../store/authStore'
 import { PageHeader, Tabs, Progress } from '../../components/ui/Misc'
 import { StatusBadge } from '../../components/ui/Badge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { Input, Select, Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
-import { formatINR, timeLeft } from '../../lib/utils'
+import { formatINR, timeLeft, getErrorMessage, getFieldErrors } from '../../lib/utils'
 
 const createSchema = z.object({
   vehicle: z.string().min(1, 'Choose a vehicle'),
@@ -29,7 +30,7 @@ function CreateGroupModal({ open, onClose, vehicleId }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: vehicles } = useQuery({ queryKey: ['vehicles', 'all'], queryFn: () => api.get('/catalog/vehicles?limit=100') })
-  const { register, handleSubmit, setValue, reset, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, setValue, reset, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(createSchema),
     defaultValues: { targetSize: 10, vehicle: vehicleId || '' },
   })
@@ -46,13 +47,17 @@ function CreateGroupModal({ open, onClose, vehicleId }) {
       joinDeadline: new Date(values.joinDeadline).toISOString(),
       targetSize: Number(values.targetSize),
     }),
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['groups'] })
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['groups'], refetchType: 'all' })
       toast.success('Group created!')
       onClose()
       navigate(`/groups/${res.data.group._id}`)
     },
-    onError: (err) => toast.error(err.response?.data?.message || 'Could not create group'),
+    onError: (err) => {
+      const details = getFieldErrors(err)
+      if (Array.isArray(details)) details.forEach(({ field, messages }) => { if (field && messages?.length) setError(field, { message: messages[0] }) })
+      toast.error(getErrorMessage(err) || 'Could not create group')
+    },
   })
 
   return (
@@ -115,26 +120,33 @@ export default function GroupsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
 
   useEffect(() => {
     if (params.get('create')) { setCreateOpen(true) }
   }, [params])
 
   const { data: discover, isLoading: dLoading, isError, refetch } = useQuery({
-    queryKey: ['groups', 'discover', search],
+    queryKey: ['groups', 'discover', user?._id, search],
     queryFn: () => api.get(`/groups?status=forming&compatible=true&limit=50${search ? `&city=${encodeURIComponent(search)}` : ''}`),
     enabled: tab === 'discover',
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   })
   const { data: mine, isLoading: mLoading } = useQuery({
-    queryKey: ['groups', 'mine'],
+    queryKey: ['groups', 'mine', user?._id],
     queryFn: () => api.get('/groups/mine'),
     enabled: tab === 'mine',
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   })
 
   const join = useMutation({
     mutationFn: (id) => api.post(`/groups/${id}/join`),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['groups'] }); toast.success('You joined the group!') },
-    onError: (err) => toast.error(err.response?.data?.message || 'Could not join group'),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['groups'], refetchType: 'all' }); toast.success('You joined the group!') },
+    onError: (err) => toast.error(getErrorMessage(err) || 'Could not join group'),
   })
 
   const closeCreate = () => { setCreateOpen(false); if (params.get('create')) setParams({}, { replace: true }) }

@@ -20,7 +20,7 @@ export default function AdminBillingPage() {
     { key: 'dealer', header: 'Dealer', render: (r) => r.dealer?.businessName || '—' },
     { key: 'group', header: 'Group', render: (r) => r.group?.title || '—' },
     { key: 'sale', header: 'Sale', render: (r) => formatINR(r.saleAmount, true) },
-    { key: 'fee', header: `Fee (${r.feePercent}%)`, render: (r) => <span className="font-bold text-accent-dark">{formatINR(r.successFee, true)}</span> },
+    { key: 'fee', header: 'Fee', render: (r) => <span className="font-bold text-accent-dark">{formatINR(r.successFee, true)}</span> },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
     { key: 'date', header: 'Billed', render: (r) => formatDate(r.billedAt) },
   ]

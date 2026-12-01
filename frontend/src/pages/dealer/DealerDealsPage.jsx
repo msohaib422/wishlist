@@ -9,7 +9,7 @@ import { formatINR, formatDate } from '../../lib/utils'
 
 export default function DealerDealsPage() {
   const navigate = useNavigate()
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['offers', 'deals'], queryFn: () => api.get('/offers/deals') })
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['offers', 'deals'], queryFn: () => api.get('/offers/deals'), staleTime: 0, refetchOnMount: 'always' })
   const items = data?.data?.items || []
   return (
     <div>

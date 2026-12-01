@@ -12,7 +12,10 @@ function validate(schema, source = 'body') {
     if (!result.success) {
       const issues = result.error.flatten().fieldErrors;
       const details = Object.entries(issues).map(([field, messages]) => ({ field, messages }));
-      return next(ApiError.badRequest('Validation failed', details));
+      const summary = Object.entries(issues)
+      .map(([field, messages]) => `${field}: ${(messages || []).join(', ')}`)
+      .join('; ');
+    return next(ApiError.badRequest(summary ? `Validation failed: ${summary}` : 'Validation failed', details));
     }
     // Express 4 allows assignment to req.query; req.body/params are plain objects.
     req[source] = result.data;

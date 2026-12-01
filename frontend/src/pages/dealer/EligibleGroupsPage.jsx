@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States
 import { Input, Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
-import { formatINR, timeLeft } from '../../lib/utils'
+import { formatINR, timeLeft, getErrorMessage, getFieldErrors } from '../../lib/utils'
 
 const offerSchema = z.object({
   pricePerUnit: z.coerce.number().min(1),
@@ -30,14 +30,22 @@ const offerSchema = z.object({
 function SubmitOfferModal({ group, onClose }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(offerSchema),
     defaultValues: { pricePerUnit: group?.vehicle?.exShowroomPrice || '', finalPrice: group?.vehicle?.exShowroomPrice || '', validityDays: 7, deliveryDays: 15 },
   })
   const submit = useMutation({
     mutationFn: (values) => api.post(`/offers/groups/${group._id}`, values),
     onSuccess: () => { toast.success('Quotation submitted'); queryClient.invalidateQueries({ queryKey: ['offers'] }); onClose(); navigate('/dealer/offers') },
-    onError: (e) => toast.error(e.response?.data?.message || 'Could not submit quotation'),
+    onError: (e) => {
+      const details = getFieldErrors(e)
+      if (Array.isArray(details)) {
+        details.forEach(({ field, messages }) => {
+          if (field && messages?.length) setError(field, { message: messages[0] })
+        })
+      }
+      toast.error(getErrorMessage(e) || 'Could not submit quotation')
+    },
   })
   return (
     <Modal open={Boolean(group)} onOpenChange={(v) => !v && onClose()} title="Submit a quotation" description={group?.title} size="lg"
@@ -85,10 +93,10 @@ export default function EligibleGroupsPage() {
               <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-muted">
                 {g.city && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{g.city}</span>}
                 <span className="inline-flex items-center gap-1"><UsersRound className="h-3.5 w-3.5" />{g.memberCount} buyers</span>
-                <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{timeLeft(g.quoteDeadline)}</span>
+                <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{timeLeft(g.quoteDeadline || g.joinDeadline)}</span>
               </div>
               <Progress className="mt-4" value={g.progressPercent || 0} label="Group filled" />
-              <Button className="mt-5 w-full" variant={g.alreadyOffered ? 'outline' : 'accent'} disabled={g.alreadyOffered} onClick={() => setSelected(g)}>
+              <Button className="mt-5 w-full" variant={g.alreadyOffered ? 'outline' : 'accent'} disabled={g.alreadyOffered || g.status !== 'locked'} onClick={() => setSelected(g)}>
                 {g.alreadyOffered ? 'Quotation submitted' : <><Plus className="h-4 w-4" /> Submit quotation</>}
               </Button>
             </div>

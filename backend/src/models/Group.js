@@ -50,7 +50,7 @@ const groupSchema = new mongoose.Schema(
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     lockedAt: { type: Date },
     votingOpenedAt: { type: Date },
-    selectedAt: { type: Date },
+    votingClosedAt: { type: Date },    selectedAt: { type: Date },
     completedAt: { type: Date },
     closedAt: { type: Date },
   },

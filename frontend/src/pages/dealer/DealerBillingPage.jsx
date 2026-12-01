@@ -17,7 +17,7 @@ export default function DealerBillingPage() {
     { key: 'invoice', header: 'Invoice', render: (r) => <span className="font-bold text-ink">{r.invoiceNumber}</span> },
     { key: 'group', header: 'Group', render: (r) => r.group?.title || '—' },
     { key: 'sale', header: 'Sale amount', render: (r) => formatINR(r.saleAmount, true) },
-    { key: 'fee', header: `Success fee (${r.feePercent}%)`, render: (r) => <span className="font-bold text-accent-dark">{formatINR(r.successFee, true)}</span> },
+    { key: 'fee', header: 'Success fee', render: (r) => <span className="font-bold text-accent-dark">{formatINR(r.successFee, true)}</span> },
     { key: 'date', header: 'Billed', render: (r) => formatDate(r.billedAt) },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
   ]

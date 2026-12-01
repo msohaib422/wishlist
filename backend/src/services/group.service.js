@@ -242,6 +242,7 @@ async function advanceGroup(group) {
       return { id: group._id, result: (await closeNoDeal(group, 'no_offers')) ? 'no_deal' : 'noop' };
     }
     if (group.status === 'voting' && group.voteDeadline && group.voteDeadline.getTime() <= now) {
+      if (group.votingClosedAt) return { id: group._id, result: 'noop' };
       const result = await finalizeVoting(group);
       return { id: group._id, result: result.outcome };
     }

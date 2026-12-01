@@ -6,10 +6,11 @@ const DealerOffer = require('../models/DealerOffer');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
-const { compatibility, isActiveMember, hasEverBeenMember, lockGroup } = require('../services/group.service');
+const { compatibility, isActiveMember, hasEverBeenMember, lockGroup, openVoting } = require('../services/group.service');
 const { notifyAdmins } = require('../services/notification.service');
 const { effectiveMaxCapacity } = require('../utils/membership');
 const { progress: votingProgress } = require('../services/voting.service');
+const { getSetting } = require('../services/settings.service');
 
 const GROUP_POPULATE = [
   { path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } },
@@ -20,6 +21,8 @@ async function enrich(groupDoc, viewer) {
   const group = groupDoc.toObject ? groupDoc.toObject() : { ...groupDoc };
   const memberCount = await GroupMember.countDocuments({ group: group._id, status: 'active' });
   group.actualMemberCount = memberCount;
+  // Keep the displayed counter in sync with active memberships.
+  group.memberCount = memberCount;
   group.progressPercent = group.targetSize ? Math.min(100, Math.round((memberCount / group.targetSize) * 100)) : 0;
   group.offerCount = await DealerOffer.countDocuments({ group: group._id, status: { $in: ['active', 'selected', 'not_selected'] } });
   if (viewer) {
@@ -74,12 +77,7 @@ const list = asyncHandler(async (req, res) => {
   if (q.vehicle) filter.vehicle = q.vehicle;
   if (q.city) filter.city = new RegExp(String(q.city).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
   if (q.state) filter.state = new RegExp(String(q.state).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-  if (q.compatible === true || q.compatible === 'true') {
-    const or = [];
-    if (req.user?.state) or.push({ state: { $in: ['', new RegExp(`^${req.user.state}$`, 'i')] } });
-    if (req.user?.city) or.push({ city: { $in: ['', new RegExp(`^${req.user.city}$`, 'i')] } });
-    if (or.length) filter.$and = (filter.$and || []).concat({ $or: or });
-  }
+  // Group discovery is global: do not restrict visibility by buyer location.
 
   const sort =
     q.sort === 'urgent' ? { joinDeadline: 1 } : q.sort === 'progress' ? { memberCount: -1 } : { createdAt: -1 };
@@ -93,10 +91,6 @@ const list = asyncHandler(async (req, res) => {
   let items = [];
   for (const g of groups) {
     const doc = await enrich(g, req.user);
-    if ((q.compatible === true || q.compatible === 'true') && req.user) {
-      const c = compatibility(req.user, g);
-      if (!c.compatible) continue;
-    }
     items.push(doc);
   }
   return paginated(res, { items, page, limit, total });
@@ -251,4 +245,70 @@ const cancelByCreator = asyncHandler(async (req, res) => {
   return ok(res, null, 'Group cancelled');
 });
 
-module.exports = { create, list, myGroups, getById, join, leave, listMessages, postMessage, cancelByCreator };
+const openVotingByCreator = asyncHandler(async (req, res) => {
+  const group = await Group.findById(req.params.id);
+  if (!group) throw ApiError.notFound('Group not found');
+  if (String(group.createdBy) !== String(req.user._id)) throw ApiError.forbidden('Only the group creator can open voting');
+  if (group.status !== 'locked') throw ApiError.badRequest('Voting can only be opened for locked groups');
+  const offerCount = await DealerOffer.countDocuments({ group: group._id, status: 'active' });
+  if (offerCount === 0) throw ApiError.badRequest('At least one quotation is required to open voting');
+  const opened = await openVoting(group);
+  if (!opened) throw ApiError.conflict('Voting could not be opened. Please refresh.');
+  return ok(res, null, 'Voting opened successfully');
+});
+
+const closeVotingByCreator = asyncHandler(async (req, res) => {
+  const group = await Group.findById(req.params.id);
+  if (!group) throw ApiError.notFound('Group not found');
+  if (String(group.createdBy) !== String(req.user._id)) throw ApiError.forbidden('Only the group creator can close voting');
+  if (group.status !== 'voting') throw ApiError.badRequest('Voting is not open for this group');
+  if (group.votingClosedAt) throw ApiError.conflict('Voting is already closed');
+  group.votingClosedAt = new Date();
+  group.voteDeadline = new Date();
+  await group.save();
+  await GroupMessage.create({ group: group._id, author: req.user._id, type: 'system', text: 'Voting closed by the group creator.' });
+  return ok(res, null, 'Voting closed successfully');
+});
+
+const selectDeal = asyncHandler(async (req, res) => {
+  const group = await Group.findById(req.params.id);
+  if (!group) throw ApiError.notFound('Group not found');
+  if (String(group.createdBy) !== String(req.user._id)) {
+    throw ApiError.forbidden('Only the group creator can select a deal');
+  }
+  if (!['locked', 'voting'].includes(group.status)) {
+    throw ApiError.badRequest('This group is not ready for deal selection');
+  }
+  if (group.selectedOffer) {
+    throw ApiError.conflict('A deal has already been selected for this group');
+  }
+
+  const offer = await DealerOffer.findOne({ _id: req.body.offer, group: group._id, status: { $in: ['active', 'selected'] } });
+  if (!offer) throw ApiError.notFound('Quotation not found');
+
+  const purchaseWindowDays = Number(await getSetting('purchaseWindowDays')) || 7;
+  const selectedAt = new Date();
+  const updated = await Group.findOneAndUpdate(
+    { _id: group._id, status: { $in: ['locked', 'voting'] }, selectedOffer: null },
+    {
+      $set: {
+        status: 'deal_selected',
+        selectedOffer: offer._id,
+        selectedAt,
+        purchaseDeadline: new Date(selectedAt.getTime() + purchaseWindowDays * 24 * 60 * 60 * 1000),
+      },
+    },
+    { new: true }
+  );
+  if (!updated) throw ApiError.conflict('A deal was already selected. Please refresh.');
+
+  await DealerOffer.updateOne({ _id: offer._id }, { $set: { status: 'selected', selectedAt } });
+  await DealerOffer.updateMany(
+    { group: group._id, _id: { $ne: offer._id }, status: 'active' },
+    { $set: { status: 'not_selected' } }
+  );
+
+  return ok(res, { groupId: String(group._id), selectedOffer: String(offer._id) }, 'Deal selected successfully');
+});
+
+module.exports = { create, list, myGroups, getById, join, leave, listMessages, postMessage, cancelByCreator, selectDeal, openVotingByCreator, closeVotingByCreator };

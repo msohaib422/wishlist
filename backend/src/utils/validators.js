@@ -162,6 +162,9 @@ const groupMessageSchema = z.object({
   text: z.string().trim().min(1).max(2000),
   type: z.enum(['message', 'announcement']).default('message'),
 });
+const selectDealSchema = z.object({
+  offer: objectId,
+});
 
 /* ------------------------------ offers ------------------------------ */
 const optionalMoney = z.coerce.number().min(0).optional();
@@ -442,7 +445,7 @@ module.exports = {
   groupCreateSchema,
   groupQuerySchema,
   groupMessageSchema,
-  offerCreateSchema,
+  selectDealSchema,  offerCreateSchema,
   offerReviseSchema,
   offerQuerySchema,
   adminQuotationQuerySchema,
