@@ -6,6 +6,7 @@ const GroupMessage = require('../models/GroupMessage');
 const { getSetting } = require('./settings.service');
 const { effectiveMinMembers } = require('../utils/membership');
 const { notifyMany, notify } = require('./notification.service');
+const { expireOffers } = require('./offer.service');
 const { activeMemberIds, finalizeVoting } = require('./voting.service');
 const logger = require('../utils/logger');
 
@@ -213,6 +214,7 @@ async function advanceGroup(group) {
  */
 async function runLifecycle() {
   const now = new Date();
+  await expireOffers();
   const groups = await Group.find({
     isDeleted: { $ne: true },
     $or: [

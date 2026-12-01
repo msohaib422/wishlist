@@ -47,7 +47,14 @@ async function finalizeVoting(group) {
   if (group.status !== 'voting') return { outcome: 'ignored' };
 
   const eligible = (await activeMemberIds(group._id)).length;
-  const results = await tally(group._id, group.votingRound);
+  let results = await tally(group._id, group.votingRound);
+  // withdrawn / expired / not-selected offers are not active voting options
+  if (results.length) {
+    const offerIds = results.map((r) => r.offer).filter(Boolean);
+    const activeOffers = await DealerOffer.find({ _id: { $in: offerIds }, group: group._id, status: 'active' }).select('_id').lean();
+    const activeSet = new Set(activeOffers.map((o) => String(o._id)));
+    results = results.filter((r) => activeSet.has(String(r.offer)));
+  }
   const votesCast = results.reduce((s, r) => s + r.count, 0);
   const quorum = Math.ceil(eligible / 2);
 

@@ -1,8 +1,9 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/admin.controller');
+const ctrlQuotation = require('../controllers/adminQuotation.controller');
 const { protect, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema, adminGroupQuerySchema, adminGroupUpdateSchema } = require('../utils/validators');
+const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema, adminGroupQuerySchema, adminGroupUpdateSchema, adminQuotationQuerySchema, adminFlagSchema, adminFlagResolveSchema, adminOfferWithdrawSchema } = require('../utils/validators');
 
 router.use(protect, authorize('admin'));
 
@@ -25,7 +26,17 @@ router.patch('/groups/:id', validate(idParam, 'params'), validate(adminGroupUpda
 router.delete('/groups/:id', validate(idParam, 'params'), ctrl.deleteGroup);
 router.post('/groups/:id/cancel', validate(idParam, 'params'), validate(adminCancelSchema), ctrl.forceCancelGroup);
 router.post('/lifecycle', ctrl.triggerLifecycle);
-router.get('/offers', ctrl.listOffers);
+router.get('/offers', validate(adminQuotationQuerySchema, 'query'), ctrlQuotation.list);
+router.get('/offers/overview', ctrlQuotation.overview);
+router.get('/offers/analytics', ctrlQuotation.analytics);
+router.get('/offers/comparison', ctrlQuotation.compareAdminQuotations);
+router.get('/offers/:id', validate(idParam, 'params'), ctrlQuotation.get);
+router.get('/offers/:id/revisions', validate(idParam, 'params'), ctrlQuotation.revisions);
+router.get('/offers/:id/revisions/:from/compare/:to', validate(idParam.passthrough(), 'params'), ctrlQuotation.compareRevisions);
+router.get('/offers/:id/activity', validate(idParam, 'params'), ctrlQuotation.activity);
+router.post('/offers/:id/flag', validate(idParam, 'params'), validate(adminFlagSchema), ctrlQuotation.flag);
+router.post('/offers/:id/flag/resolve', validate(idParam, 'params'), validate(adminFlagResolveSchema), ctrlQuotation.resolveFlag);
+router.post('/offers/:id/withdraw', validate(idParam, 'params'), validate(adminOfferWithdrawSchema), ctrlQuotation.withdraw);
 router.get('/settings', ctrl.getSettingsCtrl);
 router.put('/settings', validate(settingsUpdateSchema), ctrl.updateSettings);
 router.get('/billing', ctrl.listBills);
