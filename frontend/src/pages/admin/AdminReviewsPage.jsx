@@ -1,44 +1,118 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, X } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MessageSquare, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
-import AdminList from './AdminList'
-import { StatusBadge } from '../../components/ui/Badge'
+import { PageHeader, Pagination } from '../../components/ui/Misc'
+import { Select, Textarea } from '../../components/ui/Input'
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { Modal } from '../../components/ui/Modal'
-import { Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
-import { formatDate, titleCase } from '../../lib/utils'
+import { titleCase } from '../../lib/utils'
+import ReviewCard from './reviews/ReviewCard'
+import ReviewDetailsModal from './reviews/ReviewDetailsModal'
+import ReviewEditModal from './reviews/ReviewEditModal'
+import ReviewDeleteDialog from './reviews/ReviewDeleteDialog'
+
+const PAGE_SIZE = 10
 
 export default function AdminReviewsPage() {
   const queryClient = useQueryClient()
+  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [viewing, setViewing] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
   const [reviewing, setReviewing] = useState(null)
   const { register, handleSubmit, reset } = useForm()
+
+  useEffect(() => { setPage(1) }, [search, status])
+
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['admin-reviews', page, status, search],
+    queryFn: () => {
+      const qs = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) })
+      if (status) qs.set('status', status)
+      if (search) qs.set('search', search)
+      return api.get(`/reviews/admin/pending?${qs}`)
+    },
+  })
+
+  const reviews = data?.data || []
+  const meta = data?.meta || null
+
   const moderate = useMutation({
     mutationFn: (values) => api.patch(`/reviews/admin/${reviewing._id}/moderate`, values),
-    onSuccess: () => { toast.success('Review moderated'); setReviewing(null); queryClient.invalidateQueries() },
+    onSuccess: (_, values) => {
+      // Reflect the new status in the cached cards immediately so the menu updates at once.
+      queryClient.setQueriesData({ queryKey: ['admin-reviews'] }, (old) => old?.data ? {
+        ...old,
+        data: old.data.map((r) => r._id === reviewing._id
+          ? { ...r, status: values.status, rejectionReason: values.status === 'rejected' ? (values.reason || '') : '' }
+          : r),
+      } : old)
+      toast.success('Review moderated'); setReviewing(null); queryClient.invalidateQueries()
+    },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not moderate'),
   })
-  const columns = [
-    { key: 'review', header: 'Review', render: (r) => <div><p className="text-xs font-bold text-ink">{r.title || `${r.targetType} review`}</p><p className="line-clamp-1 text-[11px] text-muted">{r.comment}</p></div> },
-    { key: 'author', header: 'Author', render: (r) => <div><p className="text-xs font-semibold text-ink">{r.reviewer?.name || '—'}</p><p className="text-[11px] text-muted">{r.reviewer?.email || ''}</p></div> },
-    { key: 'target', header: 'Target', render: (r) => r.targetType === 'dealer' ? (r.dealer?.businessName || 'Dealer') : (r.vehicle ? `${r.vehicle.model}${r.vehicle.variant ? ` · ${r.vehicle.variant}` : ''}` : 'Vehicle') },
-    { key: 'rating', header: 'Rating', render: (r) => <span className="text-accent">{'★'.repeat(r.rating)}</span> },
-    { key: 'verified', header: 'Purchase', render: (r) => r.verifiedPurchase ? <span className="text-xs font-semibold text-success">Verified</span> : <span className="text-xs text-muted">Unverified</span> },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-    { key: 'date', header: 'Submitted', render: (r) => formatDate(r.createdAt) },
-  ]
+
+  const openModerate = (review, nextStatus) => {
+    setReviewing(review)
+    reset({ status: nextStatus, reason: '' })
+  }
+
   return (
-    <>
-      <AdminList eyebrow="Community" title="Review moderation" description="Approve or reject submitted reviews before they go public. Dealer ratings update automatically."
-        queryKey="admin-reviews" endpoint="/reviews/admin/pending" columns={columns}
-        filters={[{ key: 'status', label: 'All statuses', options: ['pending', 'approved', 'rejected'] }]}
-        searchPlaceholder="Search review text…"
-        rowActions={(r) => r.status === 'pending' ? <div className="flex gap-1">
-          <button aria-label="Approve review" onClick={() => { setReviewing(r); reset({ status: 'approved', reason: '' }) }} className="rounded-lg p-2 text-success hover:bg-success/10"><Check className="h-4 w-4" /></button>
-          <button aria-label="Reject review" onClick={() => { setReviewing(r); reset({ status: 'rejected', reason: '' }) }} className="rounded-lg p-2 text-danger hover:bg-danger/10"><X className="h-4 w-4" /></button>
-        </div> : <span className="text-[11px] text-muted">Completed</span>} />
+    <div>
+      <PageHeader eyebrow="Community" title="Review moderation" description="Approve or reject submitted reviews before they go public. Dealer ratings update automatically." />
+
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search review text…" className="h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-xs outline-none focus:border-accent" />
+        </div>
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40">
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </Select>
+      </div>
+
+      {isError ? (
+        <ErrorState onRetry={refetch} />
+      ) : isLoading ? (
+        <LoadingState />
+      ) : reviews.length ? (
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
+            {reviews.map((r) => (
+              <ReviewCard
+                key={r._id}
+                review={r}
+                onView={setViewing}
+                onEdit={setEditing}
+                onAccept={(review) => openModerate(review, 'approved')}
+                onReject={(review) => openModerate(review, 'rejected')}
+                onDelete={setDeleting}
+              />
+            ))}
+          </div>
+          <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-surface">
+            <Pagination meta={meta} onPage={setPage} />
+          </div>
+        </>
+      ) : (
+        <EmptyState icon={MessageSquare} title="No reviews found" description="Try adjusting your filters." />
+      )}
+
+      <ReviewDetailsModal open={Boolean(viewing)} onOpenChange={(v) => !v && setViewing(null)} review={viewing} />
+
+      <ReviewEditModal open={Boolean(editing)} onOpenChange={(v) => !v && setEditing(null)} review={editing} />
+
+      <ReviewDeleteDialog open={Boolean(deleting)} onOpenChange={(v) => !v && setDeleting(null)} review={deleting} />
+
       <Modal open={Boolean(reviewing)} onOpenChange={(v) => !v && setReviewing(null)} title="Moderate review" size="sm"
         footer={<><Button variant="ghost" onClick={() => setReviewing(null)}>Cancel</Button><Button loading={moderate.isPending} onClick={handleSubmit((v) => moderate.mutate(v))}>Apply</Button></>}>
         <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
@@ -50,6 +124,6 @@ export default function AdminReviewsPage() {
           <Textarea label="Reason (optional)" rows={3} {...register('reason')} placeholder="Enter reason (optional)" />
         </form>
       </Modal>
-    </>
+    </div>
   )
 }
