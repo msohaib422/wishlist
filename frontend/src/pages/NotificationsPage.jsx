@@ -36,12 +36,17 @@ export default function NotificationsPage() {
               <span className={cn('mt-2 h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-line' : 'bg-accent')} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-ink">{n.title}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-ink">{n.title}</p>
+                    <span className={cn('rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide', n.read ? 'bg-canvas text-muted' : 'bg-accent/15 text-accent-dark')}>
+                      {n.read ? 'Read' : 'Unread'}
+                    </span>
+                  </div>
                   <span className="text-[11px] text-muted">{formatDateTime(n.createdAt)}</span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-muted">{n.message}</p>
                 <div className="mt-2 flex gap-3">
-                  {n.link && <Link to={n.link} className="text-[11px] font-semibold text-accent-dark hover:underline">View details →</Link>}
+                  {n.link && <Link to={n.link} onClick={() => { if (!n.read) markOne.mutate(n._id) }} className="text-[11px] font-semibold text-accent-dark hover:underline">View details →</Link>}
                   {!n.read && <button onClick={() => markOne.mutate(n._id)} className="text-[11px] font-semibold text-muted hover:text-ink">Mark as read</button>}
                 </div>
               </div>

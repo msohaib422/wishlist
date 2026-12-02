@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CarFront, Heart, UsersRound, GitCompareArrows, ShoppingCart, Star, Bell, UserRound,
   BadgeCheck, ClipboardList, Handshake, ReceiptText, ChartNoAxesCombined, ShieldCheck, Users,
-  Building2, Factory, Flag, Menu, X, LogOut, ChevronDown,
+  Building2, Factory, Flag, Menu, X, LogOut, ChevronDown, Settings,
 } from 'lucide-react'
 import Logo from '../Logo'
 import NotificationBell from '../NotificationBell'
@@ -31,6 +31,7 @@ const NAV = {
     { to: '/dealer/billing', label: 'Billing', icon: ReceiptText },
     { to: '/dealer/analytics', label: 'Analytics', icon: ChartNoAxesCombined },
     { to: '/dealer/reviews', label: 'Reviews', icon: Star },
+    { to: '/notifications', label: 'Notifications', icon: Bell },
   ],
   admin: [
     { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -44,6 +45,7 @@ const NAV = {
     { to: '/admin/reviews', label: 'Reviews', icon: Star },
     { to: '/admin/reports', label: 'Reports', icon: Flag },
     { to: '/admin/billing', label: 'Billing', icon: ReceiptText },
+    { to: '/notifications', label: 'Notifications', icon: Bell },
   ],
 }
 
@@ -53,7 +55,7 @@ const ACCOUNT_PATH = {
   admin: '/admin/settings',
 }
 
-function SidebarContent({ role, onNavigate }) {
+function SidebarContent({ role, onNavigate, onLogout }) {
   const items = NAV[role] || NAV.buyer
   const accountPath = ACCOUNT_PATH[role] || ACCOUNT_PATH.buyer
   return (
@@ -79,9 +81,10 @@ function SidebarContent({ role, onNavigate }) {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t border-line px-3 py-3">
+      <div className="mt-auto space-y-0.5 border-t border-line px-3 py-3">
         <NavLink
-          to={accountPath}
+          to="/app/profile"
+          end
           onClick={onNavigate}
           className={({ isActive }) => cn(
             'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition',
@@ -89,14 +92,28 @@ function SidebarContent({ role, onNavigate }) {
           )}
         >
           <UserRound className="h-4.5 w-4.5 shrink-0" />
-          <span className="truncate">Account &amp; settings</span>
+          <span className="truncate">Profile</span>
         </NavLink>
-      </div>
-      <div className="border-t border-line p-4">
-        <div className="rounded-xl bg-accent/10 p-3">
-          <p className="text-[11px] font-bold text-ink">Buy together. Save more.</p>
-          <p className="mt-1 text-[10px] leading-relaxed text-muted">Group buying unlocks prices no individual buyer can negotiate.</p>
-        </div>
+        <NavLink
+          to={accountPath}
+          end
+          onClick={onNavigate}
+          className={({ isActive }) => cn(
+            'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition',
+            isActive && accountPath !== '/app/profile' ? 'bg-ink text-white shadow-sm' : 'text-muted hover:bg-canvas hover:text-ink'
+          )}
+        >
+          <Settings className="h-4.5 w-4.5 shrink-0" />
+          <span className="truncate">Settings</span>
+        </NavLink>
+        <button
+          type="button"
+          onClick={() => { onNavigate?.(); onLogout() }}
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-danger transition hover:bg-danger/5"
+        >
+          <LogOut className="h-4.5 w-4.5 shrink-0" />
+          <span className="truncate">Sign out</span>
+        </button>
       </div>
     </div>
   )
@@ -117,7 +134,7 @@ export default function DashboardLayout() {
   return (
     <div className="min-h-screen bg-canvas">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-surface lg:block">
-        <SidebarContent role={role} />
+        <SidebarContent role={role} onLogout={doLogout} />
       </aside>
 
       {mobileOpen && (
@@ -125,7 +142,7 @@ export default function DashboardLayout() {
           <div className="absolute inset-0 bg-ink/50" onClick={() => setMobileOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 bg-surface shadow-2xl">
             <button onClick={() => setMobileOpen(false)} className="absolute right-3 top-5 rounded-lg p-2 text-muted hover:bg-canvas"><X className="h-5 w-5" /></button>
-            <SidebarContent role={role} onNavigate={() => setMobileOpen(false)} />
+            <SidebarContent role={role} onNavigate={() => setMobileOpen(false)} onLogout={doLogout} />
           </aside>
         </div>
       )}

@@ -213,12 +213,15 @@ const updateReport = asyncHandler(async (req, res) => {
   else report.resolvedAt = undefined;
   await report.save();
   await audit({ actor: req.user._id, action: `report.${req.body.status}`, targetType: 'Report', targetId: String(report._id), ip: req.ip });
+  const reporter = await User.findById(report.reporter).select('role').lean();
   await notify(report.reporter, {
     type: 'report_update',
     title: 'Your report was updated',
     message: `Report status: ${req.body.status}. ${report.resolution || ''}`.trim(),
     data: { report: String(report._id) },
-    link: '/reports',
+    // Buyers can see their reports on the reviews page; other roles have no
+    // reports view, so send them back to their inbox instead of a dead route.
+    link: reporter?.role === 'buyer' ? '/app/reviews' : '/notifications',
   });
   return ok(res, { report }, 'Report updated');
 });

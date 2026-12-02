@@ -7,9 +7,9 @@ const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { compatibility, isActiveMember, hasEverBeenMember, lockGroup, openVoting } = require('../services/group.service');
-const { notifyAdmins } = require('../services/notification.service');
+const { notify, notifyMany, notifyAdmins } = require('../services/notification.service');
 const { effectiveMaxCapacity } = require('../utils/membership');
-const { progress: votingProgress } = require('../services/voting.service');
+const { activeMemberIds, progress: votingProgress } = require('../services/voting.service');
 const { getSetting } = require('../services/settings.service');
 
 const GROUP_POPULATE = [
@@ -242,6 +242,28 @@ const cancelByCreator = asyncHandler(async (req, res) => {
   group.closeReason = 'cancelled_by_creator';
   group.closedAt = new Date();
   await group.save();
+
+  // Keep members and quoting dealers in sync with the cancellation.
+  const memberIds = await activeMemberIds(group._id);
+  const offerDealers = await DealerOffer.find({ group: group._id, status: { $ne: 'withdrawn' } }).populate('dealer', 'user').lean();
+  const dealerUserIds = offerDealers.map((o) => o.dealer?.user).filter(Boolean).map(String);
+  const recipients = [...new Set([...memberIds.map(String), ...dealerUserIds])];
+  await notifyMany(recipients, {
+    type: 'group_cancelled',
+    title: 'Group cancelled',
+    message: `"${group.title}" was cancelled by its creator.`,
+    data: { group: String(group._id), cancelledBy: String(req.user._id) },
+    link: `/groups/${group._id}`,
+  });
+  await notifyAdmins({
+    type: 'group_status',
+    title: 'Group cancelled by creator',
+    message: `"${group.title}" was cancelled by ${req.user.name}.`,
+    data: { group: String(group._id), status: 'cancelled', cancelledBy: String(req.user._id) },
+    link: '/admin/groups',
+    dedupeKey: `group-creator-cancel:${group._id}`,
+  });
+
   return ok(res, null, 'Group cancelled');
 });
 
@@ -307,6 +329,33 @@ const selectDeal = asyncHandler(async (req, res) => {
     { group: group._id, _id: { $ne: offer._id }, status: 'active' },
     { $set: { status: 'not_selected' } }
   );
+
+  // Mirror the notifications sent by the automatic (voting) selection path.
+  await notifyMany(await activeMemberIds(group._id), {
+    type: 'deal_selected',
+    title: 'A deal was selected!',
+    message: `Your group "${group.title}" selected a winning offer. Complete your purchase to confirm.`,
+    data: { group: String(group._id), offer: String(offer._id) },
+    link: `/groups/${group._id}/purchase`,
+  });
+  const winningDealer = await DealerOffer.findById(offer._id).populate('dealer', 'user').lean();
+  if (winningDealer?.dealer?.user) {
+    await notify(winningDealer.dealer.user, {
+      type: 'deal_selected',
+      title: 'Your offer was selected',
+      message: `Congratulations — your quotation for "${group.title}" was selected by the group creator.`,
+      data: { group: String(group._id), offer: String(offer._id) },
+      link: '/dealer/deals',
+    });
+  }
+  await notifyAdmins({
+    type: 'deal_selected',
+    title: 'Deal selected by group creator',
+    message: `"${group.title}" selected a winning offer.`,
+    data: { group: String(group._id), offer: String(offer._id), status: 'deal_selected' },
+    link: '/admin/groups',
+    dedupeKey: `group-manual-deal:${group._id}`,
+  });
 
   return ok(res, { groupId: String(group._id), selectedOffer: String(offer._id) }, 'Deal selected successfully');
 });

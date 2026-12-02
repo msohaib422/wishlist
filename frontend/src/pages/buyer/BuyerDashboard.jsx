@@ -80,14 +80,14 @@ export default function BuyerDashboard() {
           <Card>
             <CardHeader title="Recent activity" action={<button onClick={() => navigate('/notifications')} className="text-xs font-semibold text-accent-dark hover:underline">All</button>} />
             <div className="divide-y divide-line">
-              {(notes?.data?.items || []).slice(0, 4).map((n) => (
+              {(notes?.data || []).slice(0, 4).map((n) => (
                 <div key={n._id} className="px-5 py-3.5">
                   <p className="text-xs font-bold text-ink">{n.title}</p>
                   <p className="mt-0.5 line-clamp-2 text-[11px] text-muted">{n.message}</p>
                   <p className="mt-1 text-[10px] text-muted/70">{formatDateTime(n.createdAt)}</p>
                 </div>
               ))}
-              {!notes?.data?.items?.length && <p className="px-5 py-8 text-center text-xs text-muted">No recent activity.</p>}
+              {!notes?.data?.length && <p className="px-5 py-8 text-center text-xs text-muted">No recent activity.</p>}
             </div>
           </Card>
 

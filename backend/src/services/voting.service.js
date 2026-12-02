@@ -3,7 +3,7 @@ const GroupMember = require('../models/GroupMember');
 const Group = require('../models/Group');
 const DealerOffer = require('../models/DealerOffer');
 const { getSetting } = require('./settings.service');
-const { notifyMany } = require('./notification.service');
+const { notifyMany, notifyAdmins } = require('./notification.service');
 const logger = require('../utils/logger');
 
 async function activeMemberIds(groupId) {
@@ -87,6 +87,14 @@ async function finalizeVoting(group) {
       data: { group: String(group._id) },
       link: `/groups/${group._id}`,
     });
+    await notifyAdmins({
+      type: 'group_status',
+      title: 'Group closed — quorum not met',
+      message: `Not enough members voted in "${group.title}", so no deal was selected.`,
+      data: { group: String(group._id), status: 'no_deal', reason: 'quorum_not_met' },
+      link: '/admin/groups',
+      dedupeKey: `voting-no-quorum:${group._id}:${group.votingRound}`,
+    });
     return { outcome: 'no_deal', reason: 'quorum_not_met' };
   }
 
@@ -108,6 +116,14 @@ async function finalizeVoting(group) {
         data: { group: String(group._id), round: nextRound },
         link: `/groups/${group._id}/vote`,
       });
+      await notifyAdmins({
+        type: 'group_status',
+        title: `Voting round ${nextRound} opened`,
+        message: `Round ${group.votingRound} of "${group.title}" ended without a decision.`,
+        data: { group: String(group._id), status: 'voting', round: nextRound },
+        link: '/admin/groups',
+        dedupeKey: `voting-new-round:${group._id}:${nextRound}`,
+      });
       return { outcome: 'new_round', round: nextRound, reason };
     }
     const res = await Group.updateOne(
@@ -121,6 +137,14 @@ async function finalizeVoting(group) {
       message: `Members could not agree on an offer in "${group.title}".`,
       data: { group: String(group._id) },
       link: `/groups/${group._id}`,
+    });
+    await notifyAdmins({
+      type: 'group_status',
+      title: 'Group closed — no consensus',
+      message: `Members could not agree on an offer in "${group.title}".`,
+      data: { group: String(group._id), status: 'no_deal', reason },
+      link: '/admin/groups',
+      dedupeKey: `voting-no-consensus:${group._id}:${group.votingRound}`,
     });
     return { outcome: 'no_deal', reason };
   }
@@ -169,6 +193,14 @@ async function finalizeVoting(group) {
       link: `/dealer/deals`,
     });
   }
+  await notifyAdmins({
+    type: 'deal_selected',
+    title: 'Deal selected by voting',
+    message: `"${group.title}" selected a winning offer in round ${group.votingRound}.`,
+    data: { group: String(group._id), offer: winner.offer, status: 'deal_selected' },
+    link: '/admin/groups',
+    dedupeKey: `voting-deal-selected:${group._id}:${group.votingRound}`,
+  });
   return { outcome: 'deal_selected', offer: winner.offer };
 }
 
