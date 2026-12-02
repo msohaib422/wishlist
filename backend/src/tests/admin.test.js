@@ -1,5 +1,6 @@
 const { register, createAdmin, as, request, app } = require('./helpers');
 const Notification = require('../models/Notification');
+const Dealer = require('../models/Dealer');
 const Review = require('../models/Review');
 const Report = require('../models/Report');
 const Manufacturer = require('../models/Manufacturer');
@@ -77,6 +78,55 @@ describe('Admin, notifications, reviews and reports', () => {
     expect((await Review.findById(review.body.data.review._id)).status).toBe('approved');
   });
 
+  it('lets an admin view, edit, accept, reject and delete a review', async () => {
+    const admin = await createAdmin();
+    const dealer = await register('dealer');
+    const buyer = await register('buyer');
+    const submitted = await as(buyer).post('/api/reviews').send({
+      targetType: 'dealer',
+      dealer: dealer.user.dealer._id,
+      rating: 5,
+      title: 'Before edit',
+      comment: 'Original review text',
+    });
+    const id = submitted.body.data.review._id;
+    const dealerId = dealer.user.dealer._id;
+
+    // View: full review detail
+    const details = await as(admin).get(`/api/reviews/admin/${id}`);
+    expect(details.status).toBe(200);
+    expect(details.body.data.review.title).toBe('Before edit');
+    expect(details.body.data.review.comment).toBe('Original review text');
+    expect(details.body.data.review.reviewer?.name).toBeTruthy();
+
+    // Edit: content changes persist and drive the dealer rating once approved
+    const edited = await as(admin).patch(`/api/reviews/admin/${id}`).send({ rating: 2, title: 'After edit', comment: 'Edited review text' });
+    expect(edited.status).toBe(200);
+    const persisted = await Review.findById(id);
+    expect(persisted.title).toBe('After edit');
+    expect(persisted.rating).toBe(2);
+    expect(persisted.comment).toBe('Edited review text');
+
+    // Accept: existing moderation endpoint
+    const accepted = await as(admin).patch(`/api/reviews/admin/${id}/moderate`).send({ status: 'approved' });
+    expect(accepted.status).toBe(200);
+    expect((await Dealer.findById(dealerId)).rating).toMatchObject({ average: 2, count: 1 });
+
+    // Reject: existing moderation endpoint with a reason
+    const rejected = await as(admin).patch(`/api/reviews/admin/${id}/moderate`).send({ status: 'rejected', reason: 'Off topic' });
+    expect(rejected.status).toBe(200);
+    expect((await Review.findById(id)).rejectionReason).toBe('Off topic');
+    expect((await Dealer.findById(dealerId)).rating).toMatchObject({ average: 0, count: 0 });
+
+    // Delete: record is removed and rating stays consistent
+    const removed = await as(admin).delete(`/api/reviews/admin/${id}`);
+    expect(removed.status).toBe(200);
+    expect(await Review.findById(id)).toBeNull();
+
+    // Admin-only access is preserved
+    expect((await as(buyer).get(`/api/reviews/admin/${id}`)).status).toBe(403);
+  });
+
   it('shows a verified vehicle review to its buyer, admin and related dealer', async () => {
     const admin = await createAdmin();
     const dealer = await register('dealer');
@@ -144,5 +194,28 @@ describe('Admin, notifications, reviews and reports', () => {
     const resolved = await as(admin).patch(`/api/reviews/admin/reports/${report.body.data.report._id}`).send({ status: 'resolved', reason: 'Investigated' });
     expect(resolved.status).toBe(200);
     expect((await Report.findById(report.body.data.report._id)).status).toBe('resolved');
+
+    // Reopening is reversible and persists.
+    const reopened = await as(admin).patch(`/api/reviews/admin/reports/${report.body.data.report._id}`).send({ status: 'open' });
+    expect(reopened.status).toBe(200);
+    const reopenedReport = await Report.findById(report.body.data.report._id);
+    expect(reopenedReport.status).toBe('open');
+    expect(reopenedReport.resolvedAt).toBeFalsy();
+  });
+
+  it('lets an admin delete a report and keeps the action admin-only', async () => {
+    const admin = await createAdmin();
+    const buyer = await register('buyer');
+    const created = await as(buyer).post('/api/reviews/reports').send({
+      targetType: 'user',
+      targetId: String(buyer.user._id),
+      reason: 'other',
+      description: 'Reporting an unrelated issue with my account.',
+    });
+    const id = created.body.data.report._id;
+    expect((await as(buyer).delete(`/api/reviews/admin/reports/${id}`)).status).toBe(403);
+    const removed = await as(admin).delete(`/api/reviews/admin/reports/${id}`);
+    expect(removed.status).toBe(200);
+    expect(await Report.findById(id)).toBeNull();
   });
 });

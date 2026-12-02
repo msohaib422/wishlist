@@ -159,6 +159,51 @@ const pendingReviews = asyncHandler(async (req, res) => {
   return paginated(res, { items, page, limit, total });
 });
 
+const reviewDetails = asyncHandler(async (req, res) => {
+  const review = await Review.findById(req.params.id)
+    .populate('reviewer', 'name email')
+    .populate('dealer', 'businessName')
+    .populate('vehicle', 'model variant')
+    .populate('moderatedBy', 'name')
+    .lean();
+  if (!review) throw ApiError.notFound('Review not found');
+  return ok(res, { review });
+});
+
+const updateReview = asyncHandler(async (req, res) => {
+  const review = await Review.findById(req.params.id);
+  if (!review) throw ApiError.notFound('Review not found');
+  if (req.body.rating !== undefined) review.rating = req.body.rating;
+  if (req.body.title !== undefined) review.title = req.body.title;
+  if (req.body.comment !== undefined) review.comment = req.body.comment;
+  await review.save();
+  if (review.targetType === 'dealer' && review.dealer) await recomputeDealerRating(review.dealer);
+  await audit({
+    actor: req.user._id,
+    action: 'review.updated',
+    targetType: 'Review',
+    targetId: String(review._id),
+    ip: req.ip,
+  });
+  return ok(res, { review }, 'Review updated');
+});
+
+const deleteReview = asyncHandler(async (req, res) => {
+  const review = await Review.findById(req.params.id);
+  if (!review) throw ApiError.notFound('Review not found');
+  const dealerId = review.targetType === 'dealer' ? review.dealer : null;
+  await review.deleteOne();
+  if (dealerId) await recomputeDealerRating(dealerId);
+  await audit({
+    actor: req.user._id,
+    action: 'review.deleted',
+    targetType: 'Review',
+    targetId: String(review._id),
+    ip: req.ip,
+  });
+  return ok(res, {}, 'Review deleted');
+});
+
 /* ------------------------------- reports ------------------------------ */
 
 const createReport = asyncHandler(async (req, res) => {
@@ -213,14 +258,31 @@ const updateReport = asyncHandler(async (req, res) => {
   else report.resolvedAt = undefined;
   await report.save();
   await audit({ actor: req.user._id, action: `report.${req.body.status}`, targetType: 'Report', targetId: String(report._id), ip: req.ip });
+  const reporter = await User.findById(report.reporter).select('role').lean();
   await notify(report.reporter, {
     type: 'report_update',
     title: 'Your report was updated',
     message: `Report status: ${req.body.status}. ${report.resolution || ''}`.trim(),
     data: { report: String(report._id) },
-    link: '/reports',
+    // Buyers can see their reports on the reviews page; other roles have no
+    // reports view, so send them back to their inbox instead of a dead route.
+    link: reporter?.role === 'buyer' ? '/app/reviews' : '/notifications',
   });
   return ok(res, { report }, 'Report updated');
+});
+
+const deleteReport = asyncHandler(async (req, res) => {
+  const report = await Report.findById(req.params.id);
+  if (!report) throw ApiError.notFound('Report not found');
+  await report.deleteOne();
+  await audit({
+    actor: req.user._id,
+    action: 'report.deleted',
+    targetType: 'Report',
+    targetId: String(report._id),
+    ip: req.ip,
+  });
+  return ok(res, {}, 'Report deleted');
 });
 
 module.exports = {
@@ -229,8 +291,12 @@ module.exports = {
   myReviews,
   moderateReview,
   pendingReviews,
+  reviewDetails,
+  updateReview,
+  deleteReview,
   createReport,
   myReports,
   listReports,
   updateReport,
+  deleteReport,
 };

@@ -347,6 +347,13 @@ const moderationSchema = z.object({
   status: z.enum(['approved', 'rejected', 'resolved', 'dismissed', 'investigating', 'open']),
   reason: z.string().max(1000).optional(),
 });
+const updateReviewSchema = z
+  .object({
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+    title: z.string().max(140).optional(),
+    comment: z.string().trim().min(5).max(2000).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'No fields to update' });
 const reportUpdateSchema = z
   .object({
     status: z.enum(['open', 'investigating', 'resolved', 'dismissed']),
@@ -479,6 +486,7 @@ module.exports = {
   createReviewSchema,
   createReportSchema,
   moderationSchema,
+  updateReviewSchema,
   reportUpdateSchema,
   dealerVerificationSchema,
   verificationDecisionSchema,

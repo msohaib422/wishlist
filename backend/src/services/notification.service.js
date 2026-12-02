@@ -93,7 +93,7 @@ async function notify(recipientOrOptions, options) {
 }
 
 async function notifyMany(recipients, payload) {
-  const unique = [...new Set(recipients.map(String))];
+  const unique = [...new Set(recipients.filter(Boolean).map(String))];
   if (!unique.length) return [];
   return Promise.all(unique.map((recipient) => notify({ ...payload, recipient })));
 }

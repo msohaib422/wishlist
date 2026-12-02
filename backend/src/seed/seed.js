@@ -276,7 +276,7 @@ async function seed() {
       type: 'system',
       title: 'Welcome to Wishlist',
       message: 'Your seeded account is ready. Join a group to get started.',
-      link: '/groups',
+      link: '/app/groups',
     });
   }
 
