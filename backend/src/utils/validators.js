@@ -1,5 +1,10 @@
 const { z } = require('zod');
 
+const BUSINESS_TYPES = [
+  'Authorized Dealer', 'Independent Dealer', 'Dealership Group', 'Multi-brand Dealer',
+  'Individual dealership', 'Partnership', 'Private limited company', 'Sole proprietorship',
+];
+
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid identifier');
 const PURCHASE_STATUSES = ['initiated', 'pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'under_verification', 'verified', 'cancelled'];
 const idParam = z.object({ id: objectId });
@@ -28,9 +33,7 @@ const registerSchema = z
     city: z.string().trim().max(80).optional(),
     state: z.string().trim().max(80).optional(),
     businessName: z.string().trim().max(140).optional(),
-    businessType: z
-      .enum(['Authorized Dealer', 'Independent Dealer', 'Dealership Group', 'Multi-brand Dealer'])
-      .optional(),
+    businessType: z.enum(BUSINESS_TYPES).optional(),
     address: z
       .object({
         line1: z.string().trim().min(2).max(200),
@@ -368,7 +371,7 @@ const reportUpdateSchema = z
 /* --------------------------- dealer / admin ------------------------- */
 const dealerVerificationSchema = z.object({
   businessName: z.string().trim().min(2).max(140),
-  businessType: z.enum(['Authorized Dealer', 'Independent Dealer', 'Dealership Group', 'Multi-brand Dealer']),
+  businessType: z.enum(BUSINESS_TYPES),
   gstin: z.string().trim().max(20).optional(),
   phone: phone,
   address: z.object({
@@ -377,15 +380,118 @@ const dealerVerificationSchema = z.object({
     city: z.string().trim().min(1).max(80),
     state: z.string().trim().min(1).max(80),
     pincode: z.string().trim().min(4).max(10),
+    country: z.string().trim().max(60).optional(),
   }),
   serviceAreas: z.array(z.string().max(80)).optional(),
   yearsInBusiness: z.coerce.number().int().min(0).max(150).optional(),
   website: z.string().max(200).optional(),
   description: z.string().max(2000).optional(),
 });
+
+/* --- information-based dealer verification (five-stage onboarding) --- */
+const pakistaniPhone = z.string().trim()
+  .min(7, 'Enter a valid phone number')
+  .max(20, 'Phone number is too long')
+  .regex(/^[0-9+\-()\s]+$/, 'Use digits, spaces, +, - or brackets only');
+const cnic = z.string().trim()
+  .regex(/^(?:\d{5}-\d{7}-\d{1}|\d{13})$/, 'CNIC must be in the format 12345-1234567-1');
+const optionalUrl = z.string().trim().max(200).refine(
+  (v) => !v || /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(v) || /^www\.[^\s.]+\.[^\s]+$/i.test(v),
+  'Enter a valid website URL'
+);
+const commaList = (label, max = 500, required = false) => z.string().trim().max(max).refine(
+  (v) => (required ? v.split(',').map((s) => s.trim()).filter(Boolean).length > 0 : !v || v.split(',').map((s) => s.trim()).filter(Boolean).length > 0),
+  `Enter at least one ${label}`
+);
+
+const identitySectionSchema = z.object({
+  legalName: z.string().trim().min(2, 'Legal business name is required').max(140),
+  displayName: z.string().trim().min(2, 'Public dealership name is required').max(140),
+  businessType: z.enum(BUSINESS_TYPES, { errorMap: () => ({ message: 'Choose a valid business type' }) }),
+  registrationType: z.string().trim().max(60).default(''),
+  registrationNumber: z.string().trim().max(60).default(''),
+  yearEstablished: z.coerce.number().int().min(1800, 'Enter a valid year').max(2100),
+  phone: pakistaniPhone,
+  email: z.string().trim().toLowerCase().email('Enter a valid business email').max(200),
+  website: optionalUrl.default(''),
+});
+
+const representativeSectionSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name is required').max(120),
+  designation: z.string().trim().min(2, 'Designation is required').max(80),
+  cnic,
+  contactNumber: pakistaniPhone,
+  email: z.string().trim().toLowerCase().email('Enter a valid email address').max(200),
+});
+
+const addressSectionSchema = z.object({
+  line1: z.string().trim().min(3, 'Address line 1 is required').max(200),
+  line2: z.string().trim().max(200).default(''),
+  city: z.string().trim().min(1, 'City is required').max(80),
+  state: z.string().trim().min(1, 'State / province is required').max(80),
+  postalCode: z.string().trim().min(3, 'Postal code is required').max(10),
+  country: z.string().trim().min(2).max(60).default('Pakistan'),
+  serviceAreas: commaList('service area').default(''),
+  showroomInfo: z.string().trim().max(500).default(''),
+});
+
+const operationsSectionSchema = z.object({
+  description: z.string().trim().min(20, 'Describe your dealership in at least 20 characters').max(2000),
+  yearsInBusiness: z.coerce.number().int().min(0).max(150),
+  dealershipType: z.string().trim().min(2, 'Dealership type is required').max(80),
+  specialization: z.string().trim().min(2, 'Specialization is required').max(200),
+  vehicleCategories: commaList('vehicle category', 500, true),
+  brands: commaList('brand', 500, true),
+  serviceAreas: commaList('service area').default(''),
+  showroomInfo: z.string().trim().max(500).default(''),
+  operatingHours: z.string().trim().max(200).default(''),
+});
+
+const verificationSectionSchema = z.object({
+  section: z.enum(['identity', 'representative', 'address', 'operations']),
+  data: z.record(z.any()),
+});
+
+const verificationSubmitSchema = z.object({
+  confirmAccurate: z.literal(true, { errorMap: () => ({ message: 'Please confirm the information is accurate' }) }),
+});
+
+const dealerSettingsSchema = z.object({
+  notifications: z.object({
+    groups: z.object({ inApp: z.boolean(), email: z.boolean() }).partial(),
+    quotations: z.object({ inApp: z.boolean(), email: z.boolean() }).partial(),
+    purchases: z.object({ inApp: z.boolean(), email: z.boolean() }).partial(),
+    confirmations: z.object({ inApp: z.boolean(), email: z.boolean() }).partial(),
+    verification: z.object({ inApp: z.boolean(), email: z.boolean() }).partial(),
+    announcements: z.object({ inApp: z.boolean(), email: z.boolean() }).partial(),
+  }).partial().optional(),
+  preferences: z.object({
+    language: z.string().trim().max(20).optional(),
+    timezone: z.string().trim().max(60).optional(),
+    dateFormat: z.string().trim().max(30).optional(),
+    timeFormat: z.enum(['12h', '24h']).optional(),
+    currency: z.string().trim().max(10).optional(),
+    density: z.enum(['comfortable', 'compact']).optional(),
+  }).partial().optional(),
+}).refine((v) => v.notifications || v.preferences, { message: 'No settings provided' });
+
+const accountRequestSchema = z.object({
+  type: z.enum(['deactivation', 'deletion']),
+  reason: z.string().trim().min(10, 'Please explain your request (at least 10 characters)').max(500),
+  confirm: z.literal(true, { errorMap: () => ({ message: 'Confirmation is required' }) }),
+});
+
 const verificationDecisionSchema = z.object({
-  decision: z.enum(['verified', 'rejected', 'suspended', 'pending', 'unverified']),
-  reason: z.string().max(500).optional(),
+  decision: z.enum([
+    'verified', 'rejected', 'suspended', 'pending', 'unverified',
+    'under_review', 'action_required', 'expired',
+  ]),
+  reason: z.string().trim().max(1000).optional(),
+  section: z.string().trim().max(40).optional(),
+}).superRefine((value, ctx) => {
+  if (['rejected', 'action_required'].includes(value.decision) && (!value.reason || value.reason.trim().length < 3)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reason'], message: 'A clear reason is required for this decision' });
+  }
 });
 const adminDealerUpdateSchema = z.object({
   businessName: z.string().trim().min(2).max(140).optional(),
@@ -489,6 +595,15 @@ module.exports = {
   updateReviewSchema,
   reportUpdateSchema,
   dealerVerificationSchema,
+  BUSINESS_TYPES,
+  identitySectionSchema,
+  representativeSectionSchema,
+  addressSectionSchema,
+  operationsSectionSchema,
+  verificationSectionSchema,
+  verificationSubmitSchema,
+  dealerSettingsSchema,
+  accountRequestSchema,
   verificationDecisionSchema,
   adminUserUpdateSchema,
   adminDealerUpdateSchema,

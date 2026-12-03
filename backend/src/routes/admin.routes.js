@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/admin.controller');
 const ctrlQuotation = require('../controllers/adminQuotation.controller');
+const ctrlVerification = require('../controllers/dealerVerification.controller');
 const ctrlPurchase = require('../controllers/purchase.controller');
 const ctrlNotification = require('../controllers/notification.controller');
 const { protect, authorize } = require('../middleware/auth');
@@ -17,6 +18,7 @@ router.patch('/users/:id/decision', validate(idParam, 'params'), ctrl.userDecisi
 router.patch('/users/:id/verification', validate(idParam, 'params'), ctrl.userDecision);
 router.patch('/users/:id/verify', validate(idParam, 'params'), ctrl.userDecision);
 router.get('/dealers', ctrl.listDealers);
+router.get('/dealers/:id/verification', validate(idParam, 'params'), ctrlVerification.getApplicationForDealerId);
 router.patch('/dealers/:id', validate(idParam, 'params'), validate(adminDealerUpdateSchema), ctrl.updateDealer);
 router.patch('/dealers/:id/decision', validate(idParam, 'params'), validate(verificationDecisionSchema), ctrl.dealerDecision);
 router.get('/groups', validate(adminGroupQuerySchema, 'query'), ctrl.listGroups);

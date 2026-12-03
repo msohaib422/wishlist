@@ -2,9 +2,13 @@ const jwt = require('jsonwebtoken');
 const config = require('../config/env');
 
 function signToken(user) {
-  return jwt.sign({ sub: String(user._id), role: user.role }, config.jwt.secret, {
-    expiresIn: config.jwt.expiresIn,
-  });
+  // sv (session version) lets password changes and "sign out other sessions"
+  // invalidate older tokens without a server-side session store.
+  return jwt.sign(
+    { sub: String(user._id), role: user.role, sv: user.sessionVersion || 0 },
+    config.jwt.secret,
+    { expiresIn: config.jwt.expiresIn }
+  );
 }
 
 function verifyToken(token) {

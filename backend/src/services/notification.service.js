@@ -1,8 +1,26 @@
 const Notification = require('../models/Notification');
 const EmailLog = require('../models/EmailLog');
 const User = require('../models/User');
+const Dealer = require('../models/Dealer');
 const { sendEmail } = require('../config/email');
 const logger = require('../utils/logger');
+
+/** Map persisted notification types to dealer-configurable preference groups. */
+const CATEGORY_BY_TYPE = {
+  group_created: 'groups', group_joined: 'groups', group_locked: 'groups',
+  group_expired: 'groups', group_cancelled: 'groups', group_status: 'groups',
+  voting_opened: 'groups', vote_cast: 'groups', deal_selected: 'groups', no_deal: 'groups',
+  offer_submitted: 'quotations', offer_revised: 'quotations', offer_expired: 'quotations',
+  offer_withdrawn: 'quotations', quotation_flagged: 'quotations',
+  quotation_flag_resolved: 'quotations', quotation_admin_withdrawn: 'quotations',
+  quotation_lifecycle_changed: 'quotations',
+  purchase_initiated: 'purchases', purchase_status: 'purchases',
+  purchase_verified: 'purchases', report_update: 'purchases', review_received: 'purchases',
+  purchase_confirmed: 'confirmations',
+  dealer_verified: 'verification', dealer_rejected: 'verification',
+  buyer_verified: 'verification', buyer_rejected: 'verification',
+};
+const categoryFor = (type) => CATEGORY_BY_TYPE[type] || 'announcements';
 
 /**
  * Persist a notification and optionally send exactly one transactional email.
@@ -16,7 +34,7 @@ async function notify(recipientOrOptions, options) {
     !Array.isArray(recipientOrOptions) &&
     (recipientOrOptions.recipient !== undefined || recipientOrOptions.title !== undefined);
   const payload = isOptionsObject ? recipientOrOptions : { ...(options || {}), recipient: recipientOrOptions };
-  const {
+  let {
     recipient,
     type = 'system',
     title,
@@ -27,6 +45,15 @@ async function notify(recipientOrOptions, options) {
     emailSubject,
     dedupeKey,
   } = payload;
+
+  // Dealer notification preferences are enforced at delivery time for both
+  // supported channels, so toggles in Settings are real controls.
+  if (recipient) {
+    const dealer = await Dealer.findOne({ user: recipient }).select('settings.notifications').lean();
+    const channel = dealer?.settings?.notifications?.[categoryFor(type)];
+    if (channel?.inApp === false) return null;
+    if (channel?.email === false) email = false;
+  }
 
   let notification;
   try {

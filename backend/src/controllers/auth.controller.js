@@ -154,8 +154,19 @@ const changePassword = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('Current password is incorrect');
   }
   user.password = req.body.newPassword;
+  // Changing a password ends every other session. Return a fresh token for the
+  // current session so the user is not signed out here.
+  user.sessionVersion = (user.sessionVersion || 0) + 1;
   await user.save();
-  return ok(res, null, 'Password changed successfully');
+  const token = signToken(user);
+  setAuthCookie(res, token);
+  await notify(user._id, {
+    type: 'system',
+    title: 'Password changed',
+    message: 'Your password was changed. Other active sessions have been signed out.',
+    link: user.role === 'dealer' ? '/dealer/settings' : '/app/profile',
+  });
+  return ok(res, { token }, 'Password changed successfully');
 });
 
 const updateProfile = asyncHandler(async (req, res) => {

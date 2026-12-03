@@ -73,31 +73,12 @@ const removeDocument = asyncHandler(async (req, res) => {
   return ok(res, { documents: dealer.documents }, 'Document removed');
 });
 
-const submitVerification = asyncHandler(async (req, res) => {
-  const dealer = await Dealer.findOne({ user: req.user._id });
-  if (!dealer) throw ApiError.notFound('Dealer profile not found');
-  if (!['unverified', 'rejected', 'pending'].includes(dealer.verificationStatus)) {
-    throw ApiError.badRequest('Your dealership cannot submit a new verification request');
-  }
-  if (!dealer.documents.length) throw ApiError.badRequest('Upload at least one verification document first');
-  if (!dealer.businessName || !dealer.address.line1 || !dealer.address.pincode) {
-    throw ApiError.badRequest('Complete your business profile and address first');
-  }
-  dealer.verificationStatus = 'pending';
-  dealer.verificationSubmittedAt = new Date();
-  dealer.rejectionReason = '';
-  await dealer.save();
-
-  const admins = await require('../models/User').find({ role: 'admin', isActive: true }).select('_id').lean();
-  await require('../services/notification.service').notifyMany(admins.map((a) => a._id), {
-    type: 'system',
-    title: 'Dealer verification requested',
-    message: `${dealer.businessName} submitted documents for verification.`,
-    data: { dealer: String(dealer._id) },
-    link: `/admin/dealers`,
-  });
-  return ok(res, { dealer }, 'Verification submitted for review');
-});
+/**
+ * Legacy alias kept so existing integrations keep working. The information-
+ * based five-stage workflow lives in dealerVerification.controller; legal
+ * documents are no longer a prerequisite.
+ */
+const submitVerification = require('./dealerVerification.controller').submitVerification;
 
 const publicList = asyncHandler(async (req, res) => {
   const items = await Dealer.find({ verificationStatus: 'verified' })

@@ -4,6 +4,7 @@ import { ShoppingCart, Check, XCircle, Upload, ExternalLink, FileText, Search, D
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader, Pagination } from '../../components/ui/Misc'
+import VerificationRequiredNotice from '../../components/VerificationRequiredNotice'
 import DataTable from '../../components/ui/DataTable'
 import { Modal } from '../../components/ui/Modal'
 import { Select, Input, Textarea } from '../../components/ui/Input'
@@ -155,6 +156,7 @@ export default function DealerPurchasesPage() {
   return (
     <div>
       <PageHeader eyebrow="Orders" title="Purchases" description="Review purchase requests, confirm or decline them, and submit transaction evidence for verification." />
+      <VerificationRequiredNotice />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />

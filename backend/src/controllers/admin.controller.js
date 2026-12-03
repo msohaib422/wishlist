@@ -19,6 +19,7 @@ const GroupMessage = require('../models/GroupMessage');
 const adminGroups = require('../services/adminGroups.service');
 const { groupStatuses, isTerminal, FILTER_SYNONYMS } = require('../utils/groupStatus');
 const { membershipInfo } = require('../utils/membership');
+const { adminDecide } = require('../services/dealerVerification.service');
 
 const overview = asyncHandler(async (req, res) => ok(res, { overview: await adminOverview() }));
 
@@ -157,33 +158,61 @@ const updateDealer = asyncHandler(async (req, res) => {
 const dealerDecision = asyncHandler(async (req, res) => {
   const dealer = await Dealer.findById(req.params.id).populate('user', '_id name');
   if (!dealer) throw ApiError.notFound('Dealer not found');
-  const { decision, reason } = req.body;
-  dealer.verificationStatus = decision;
-  dealer.reviewedBy = req.user._id;
-  dealer.reviewedAt = new Date();
-  dealer.rejectionReason = decision === 'rejected' ? reason || '' : '';
-  await dealer.save();
+  const { decision, reason = '', section = '' } = req.body;
+  if (['rejected', 'action_required'].includes(decision) && !String(reason).trim()) {
+    throw ApiError.badRequest('A reason is required for this decision');
+  }
+
+  const application = await adminDecide(dealer, decision, { reason, section }, req.user._id);
+  // Keep the user record in step with the canonical dealership status.
+  await User.updateOne(
+    { _id: dealer.user._id || dealer.user },
+    {
+      $set: {
+        verificationStatus: dealer.verificationStatus,
+        rejectionReason: dealer.rejectionReason,
+        reviewedBy: req.user._id,
+        reviewedAt: dealer.reviewedAt,
+      },
+    }
+  );
 
   const messages = {
-    verified: 'Your dealership has been verified. You can now submit quotations for eligible groups.',
-    rejected: `Your verification was not approved. ${reason || 'Please review your documents and resubmit.'}`,
+    verified: 'Your dealership has been verified. Restricted dealership activities are now unlocked.',
+    rejected: `Your verification was not approved. ${reason || 'Please review your application and resubmit.'}`,
+    action_required: `An administrator needs clarification: ${reason}${section ? ` (section: ${section})` : ''}`,
     suspended: 'Your dealership has been suspended. Please contact support.',
+    expired: 'Your verification has expired. Please resubmit your application.',
+    under_review: 'Your verification application is now under review.',
     pending: 'Your verification is under review.',
-    unverified: 'Your verification was reset. Please submit your documents.',
+    unverified: 'Your verification was reset. Please complete the application again.',
   };
   await notify(dealer.user._id, {
-    type: decision === 'verified' ? 'dealer_verified' : 'dealer_rejected',
-    title: `Verification: ${decision}`,
+    type: decision === 'verified' ? 'dealer_verified' : (decision === 'rejected' ? 'dealer_rejected' : 'system'),
+    title: `Verification: ${decision.replace(/_/g, ' ')}`,
     message: messages[decision] || 'Your verification status changed.',
-    data: { dealer: String(dealer._id) },
+    data: { dealer: String(dealer._id), section: section || undefined },
     link: '/dealer/verification',
     email: true,
-    dedupeKey: `dealer-verification:${dealer._id}:${dealer.reviewedAt.getTime()}`,
+    dedupeKey: `dealer-verification:${dealer._id}:${dealer.reviewedAt.getTime()}:${decision}`,
   });
-  await audit({ actor: req.user._id, action: `dealer.${decision}`, targetType: 'Dealer', targetId: String(dealer._id), metadata: { reason }, ip: req.ip });
-  // dealer verification affects quotation eligibility — notify admins (no duplicate spam; one event)
-  await notifyAdmins({ type: 'system', title: 'Dealer verification updated', message: `Dealer verification status is now ${decision}.`, data: { dealer: String(dealer._id) }, link: '/admin/dealers', dedupeKey: `dealer-verification-admin:${dealer._id}:${dealer.reviewedAt.getTime()}` });
-  return ok(res, { dealer }, 'Dealer verification updated');
+  await audit({
+    actor: req.user._id,
+    action: `dealer.${decision}`,
+    targetType: 'Dealer',
+    targetId: String(dealer._id),
+    metadata: { reason, section, revision: application.revision },
+    ip: req.ip,
+  });
+  await notifyAdmins({
+    type: 'system',
+    title: 'Dealer verification updated',
+    message: `Dealer verification status is now ${decision}.`,
+    data: { dealer: String(dealer._id) },
+    link: '/admin/dealers',
+    dedupeKey: `dealer-verification-admin:${dealer._id}:${dealer.reviewedAt.getTime()}:${decision}`,
+  });
+  return ok(res, { dealer, verification: application }, 'Dealer verification updated');
 });
 
 const userDecision = asyncHandler(async (req, res) => {

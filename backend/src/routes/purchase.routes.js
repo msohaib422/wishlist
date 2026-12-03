@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/purchase.controller');
-const { protect, authorize, requireVerifiedDealer } = require('../middleware/auth');
+const { protect, authorize, requireVerifiedDealer, restrictUnverifiedDealer } = require('../middleware/auth');
 const { uploadDocument, uploadDocuments } = require('../middleware/upload');
 const validate = require('../middleware/validate');
 const {
@@ -23,8 +23,8 @@ router.get('/admin/list', authorize('admin'), ctrl.adminList);
 
 /* Buyer / shared */
 router.get('/:id', validate(idParam, 'params'), ctrl.getById);
-router.post('/:id/evidence', validate(idParam, 'params'), uploadDocument, validate(purchaseEvidenceSchema), ctrl.addEvidence);
-router.post('/:id/evidence/batch', validate(idParam, 'params'), uploadDocuments, validate(purchaseEvidenceSchema), ctrl.addEvidenceBatch);
+router.post('/:id/evidence', restrictUnverifiedDealer, validate(idParam, 'params'), uploadDocument, validate(purchaseEvidenceSchema), ctrl.addEvidence);
+router.post('/:id/evidence/batch', restrictUnverifiedDealer, validate(idParam, 'params'), uploadDocuments, validate(purchaseEvidenceSchema), ctrl.addEvidenceBatch);
 router.delete('/:id/evidence/:evidenceId', validate(idParam, 'params'), ctrl.removeEvidence);
 router.post('/:id/cancel', validate(idParam, 'params'), validate(purchaseCancelSchema), ctrl.cancel);
 
