@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bell, BellRing, CheckCircle2, Clock3, CreditCard, Globe2, KeyRound, Laptop,
-  LockKeyhole, Mail, Monitor, Moon, ShieldAlert, SlidersHorizontal, Trash2, UserX,
+  LockKeyhole, Mail, Monitor, ShieldAlert, SlidersHorizontal, Trash2, UserRound, UserX,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
@@ -14,6 +14,7 @@ import Button from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { cn, formatDate } from '../../lib/utils'
 import { useAuthStore } from '../../store/authStore'
+import ProfileInformationCard from '../../components/ProfileInformationCard'
 
 const NOTIFICATION_GROUPS = [
   { id: 'groups', label: 'Groups & invitations', description: 'New group invitations, group status and voting updates', icon: BellRing },
@@ -25,6 +26,7 @@ const NOTIFICATION_GROUPS = [
 ]
 
 const SECTIONS = [
+  { id: 'profile', label: 'Profile management', icon: UserRound, description: 'Personal details and picture' },
   { id: 'security', label: 'Security & privacy', icon: KeyRound, description: 'Password and active sessions' },
   { id: 'notifications', label: 'Notification preferences', icon: Bell, description: 'Channels and categories' },
   { id: 'platform', label: 'Platform preferences', icon: SlidersHorizontal, description: 'Timezone and display' },
@@ -68,7 +70,7 @@ function Toggle({ checked, onChange, label, disabled }) {
 export default function DealerSettingsPage() {
   const queryClient = useQueryClient()
   const setToken = useAuthStore((s) => s.setToken)
-  const [active, setActive] = useState('security')
+  const [active, setActive] = useState('profile')
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
   const [notifications, setNotifications] = useState(DEFAULT_NOTIFICATIONS)
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES)
@@ -154,7 +156,7 @@ export default function DealerSettingsPage() {
       <PageHeader
         eyebrow="Dealer workspace"
         title="Settings"
-        description="Manage security, notification delivery and display preferences for your dealership account. Profile details are managed separately under Profile."
+        description="Manage your profile, security, notification delivery and display preferences. Password controls live only in Security & Privacy."
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[250px_1fr]">
@@ -184,7 +186,17 @@ export default function DealerSettingsPage() {
           </nav>
         </Card>
 
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-5">
+          {active === 'profile' && (
+            <>
+              <div>
+                <h2 className="text-base font-bold text-ink">Profile management</h2>
+                <p className="mt-1 text-xs text-muted">Update the personal details shown on your account. Email changes follow the existing account verification rules and are read-only here.</p>
+              </div>
+              <ProfileInformationCard title="Profile information" subtitle="Full name, picture and contact details" />
+            </>
+          )}
+
           {active === 'security' && (
             <div className="space-y-5">
               <Card>

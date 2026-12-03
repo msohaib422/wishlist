@@ -98,7 +98,7 @@ export default function App() {
         <Route path="/dealer" element={<RequireAuth role="dealer"><DealerDashboard /></RequireAuth>} />
         <Route path="/dealer/verification" element={<RequireAuth role="dealer"><VerificationPage /></RequireAuth>} />
         <Route path="/dealer/settings" element={<RequireAuth role="dealer"><DealerSettingsPage /></RequireAuth>} />
-        <Route path="/dealer/profile" element={<RequireAuth role="dealer"><ProfilePage /></RequireAuth>} />
+        <Route path="/dealer/profile" element={<RequireAuth role="dealer"><ProfilePage showPassword={false} /></RequireAuth>} />
         <Route path="/dealer/groups" element={<RequireAuth role="dealer"><EligibleGroupsPage /></RequireAuth>} />
         <Route path="/dealer/offers" element={<RequireAuth role="dealer"><DealerOffersPage /></RequireAuth>} />
         <Route path="/dealer/deals" element={<RequireAuth role="dealer"><DealerDealsPage /></RequireAuth>} />
