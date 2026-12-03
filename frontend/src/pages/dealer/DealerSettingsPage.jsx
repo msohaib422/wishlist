@@ -45,6 +45,31 @@ const DEFAULT_PREFERENCES = {
   language: 'en', timezone: 'Asia/Karachi', dateFormat: 'DD/MM/YYYY', timeFormat: '12h', currency: 'PKR', density: 'comfortable',
 }
 
+function SettingsSectionHeading({ eyebrow, title, description, icon: Icon, action }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+      <div className="flex min-w-0 items-start gap-3">
+        {Icon && <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink/5 text-ink"><Icon className="h-5 w-5" /></span>}
+        <div className="min-w-0">
+          {eyebrow && <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-accent-dark">{eyebrow}</p>}
+          <h2 className="mt-1 text-lg font-bold tracking-tight text-ink">{title}</h2>
+          {description && <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">{description}</p>}
+        </div>
+      </div>
+      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+    </div>
+  )
+}
+
+function SettingsActions({ children, hint, className }) {
+  return (
+    <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas/60 px-4 py-3', className)}>
+      {hint ? <p className="text-[11px] text-muted">{hint}</p> : <span />}
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  )
+}
+
 function Toggle({ checked, onChange, label, disabled }) {
   return (
     <button
@@ -154,15 +179,25 @@ export default function DealerSettingsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Dealer workspace"
+        eyebrow="Dealer workspace / Preferences"
         title="Settings"
         description="Manage your profile, security, notification delivery and display preferences. Password controls live only in Security & Privacy."
+        actions={
+          <div className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[11px] font-semibold text-muted">
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-accent/15 text-[10px] text-accent-dark">{SECTIONS.length}</span>
+            sections
+          </div>
+        }
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[250px_1fr]">
-        <Card className="p-2 lg:sticky lg:top-24">
-          <nav className="space-y-1">
-            {SECTIONS.map((section) => {
+      <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
+        <Card className="p-3 shadow-soft lg:sticky lg:top-24">
+          <div className="mb-2 flex items-center justify-between px-1.5 py-1">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted">Settings menu</p>
+            <span className="text-[10px] font-semibold text-accent-dark">{SECTIONS.findIndex((s) => s.id === active) + 1}/{SECTIONS.length}</span>
+          </div>
+          <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1 lg:gap-1">
+            {SECTIONS.map((section, index) => {
               const Icon = section.icon
               const selected = active === section.id
               return (
@@ -170,36 +205,58 @@ export default function DealerSettingsPage() {
                   key={section.id}
                   type="button"
                   onClick={() => setActive(section.id)}
+                  aria-current={selected ? 'page' : undefined}
                   className={cn(
-                    'flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition',
-                    selected ? 'bg-ink text-white' : 'text-muted hover:bg-canvas hover:text-ink'
+                    'group flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition sm:col-auto lg:items-center',
+                    selected
+                      ? 'border-transparent bg-ink text-white shadow-sm'
+                      : 'border-transparent text-muted hover:border-line hover:bg-canvas hover:text-ink'
                   )}
                 >
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block text-xs font-semibold">{section.label}</span>
-                    <span className={cn('block truncate text-[10px]', selected ? 'text-white/60' : 'text-muted')}>{section.description}</span>
+                  <span className={cn(
+                    'grid h-8 w-8 shrink-0 place-items-center rounded-lg transition',
+                    selected ? 'bg-white/10 text-white' : 'bg-ink/5 text-ink group-hover:bg-surface'
+                  )}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold">
+                      <span className={cn('text-[10px] font-bold', selected ? 'text-white/60' : 'text-muted')}>0{index + 1}</span>
+                      <span className="truncate">{section.label}</span>
+                    </span>
+                    <span className={cn('mt-0.5 block truncate text-[10px]', selected ? 'text-white/60' : 'text-muted')}>{section.description}</span>
                   </span>
                 </button>
               )
             })}
           </nav>
+          <p className="mt-3 border-t border-line px-1.5 pt-3 text-[10px] leading-relaxed text-muted">
+            Profile details are managed here — there is no separate dealer Profile page.
+          </p>
         </Card>
 
-        <div className="min-w-0 space-y-5">
+        <div className="min-w-0 space-y-6">
           {active === 'profile' && (
             <>
-              <div>
-                <h2 className="text-base font-bold text-ink">Profile management</h2>
-                <p className="mt-1 text-xs text-muted">Update the personal details shown on your account. Email changes follow the existing account verification rules and are read-only here.</p>
-              </div>
+              <SettingsSectionHeading
+                eyebrow="Account details"
+                title="Profile management"
+                description="Update the personal details shown on your account. Email changes follow existing account verification rules and are read-only here."
+                icon={UserRound}
+              />
               <ProfileInformationCard title="Profile information" subtitle="Full name, picture and contact details" />
             </>
           )}
 
           {active === 'security' && (
-            <div className="space-y-5">
-              <Card>
+            <div className="space-y-6">
+              <SettingsSectionHeading
+                eyebrow="Access & privacy"
+                title="Security & privacy"
+                description="Protect your dealership account and control where you are signed in."
+                icon={KeyRound}
+              />
+              <Card className="shadow-soft">
                 <CardHeader title="Change password" subtitle="Current password is required. Changing it ends other active sessions." />
                 <CardBody>
                   <form className="max-w-xl space-y-4" onSubmit={submitPassword}>
@@ -214,7 +271,7 @@ export default function DealerSettingsPage() {
                 </CardBody>
               </Card>
 
-              <Card>
+              <Card className="shadow-soft">
                 <CardHeader title="Session management" subtitle="JWT sessions are active on this device and any other signed-in device." />
                 <CardBody>
                   <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-canvas/50 p-4">
@@ -235,13 +292,17 @@ export default function DealerSettingsPage() {
           )}
 
           {active === 'notifications' && (
-            <Card>
-              <CardHeader
+            <div className="space-y-6">
+              <SettingsSectionHeading
+                eyebrow="Delivery channels"
                 title="Notification preferences"
-                subtitle="Choose which updates arrive in the portal and which are also emailed."
+                description="Choose which updates arrive in the portal and which are also emailed."
+                icon={Bell}
                 action={<BadgeNote text="Saved to your account" />}
               />
-              <CardBody className="space-y-3">
+              <Card className="shadow-soft">
+                <CardHeader title="Delivery channels" subtitle="In-app notifications and email for each update category." />
+                <CardBody className="space-y-3">
                 {NOTIFICATION_GROUPS.map((group) => {
                   const Icon = group.icon
                   const value = notifications[group.id] || { inApp: true, email: true }
@@ -277,21 +338,29 @@ export default function DealerSettingsPage() {
                     </div>
                   )
                 })}
-                <div className="flex flex-wrap gap-2 pt-2">
+                <SettingsActions hint="Changes take effect after saving.">
                   <Button variant="accent" loading={saveSettings.isPending} onClick={() => saveSettings.mutate({ notifications })}>Save notification preferences</Button>
                   <Button variant="ghost" onClick={() => {
                     setNotifications({ ...DEFAULT_NOTIFICATIONS, ...(settings?.notifications || {}) })
                     toast.message('Changes discarded')
                   }}>Cancel</Button>
-                </div>
+                </SettingsActions>
               </CardBody>
             </Card>
+            </div>
           )}
 
           {active === 'platform' && (
-            <Card>
-              <CardHeader title="Platform preferences" subtitle="Defaults for Pakistani dealerships. These settings are saved to your account." />
-              <CardBody>
+            <div className="space-y-6">
+              <SettingsSectionHeading
+                eyebrow="Regional & display"
+                title="Platform preferences"
+                description="Defaults for Pakistani dealerships. These settings are saved to your account."
+                icon={SlidersHorizontal}
+              />
+              <Card className="shadow-soft">
+                <CardHeader title="Regional & display format" subtitle="Timezone, date/time display and density." />
+                <CardBody>
                 <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
                   <Select label="Language" value={preferences.language} onChange={(e) => setPreferences({ ...preferences, language: e.target.value })} disabled>
                     <option value="en">English</option>
@@ -323,20 +392,27 @@ export default function DealerSettingsPage() {
                       <p className="text-sm font-bold text-ink">{previewDate()} · PKR</p>
                     </div>
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="accent" loading={saveSettings.isPending} onClick={() => saveSettings.mutate({ preferences })}>Save preferences</Button>
-                    <Button variant="ghost" onClick={() => setPreferences({ ...DEFAULT_PREFERENCES, ...(settings?.preferences || {}) })}>Cancel</Button>
-                  </div>
+                  <span className="rounded-full bg-ink/5 px-2.5 py-1 text-[10px] font-semibold text-muted">Pakistan · PKR</span>
                 </div>
-                <p className="mt-3 text-[11px] text-muted">Country is set to Pakistan for all dealerships. Language support is currently limited to English.</p>
+                <SettingsActions className="mt-4" hint="Country is Pakistan and currency is PKR. Language support is currently English." >
+                  <Button variant="accent" loading={saveSettings.isPending} onClick={() => saveSettings.mutate({ preferences })}>Save preferences</Button>
+                  <Button variant="ghost" onClick={() => setPreferences({ ...DEFAULT_PREFERENCES, ...(settings?.preferences || {}) })}>Cancel</Button>
+                </SettingsActions>
               </CardBody>
             </Card>
+            </div>
           )}
 
           {active === 'account' && (
-            <div className="space-y-5">
-              <Card>
-                <CardHeader title="Account management" subtitle="Requests are reviewed by an administrator. Nothing is deleted automatically." />
+            <div className="space-y-6">
+              <SettingsSectionHeading
+                eyebrow="Requests"
+                title="Account management"
+                description="Requests are reviewed by an administrator. Nothing is deleted automatically."
+                icon={UserX}
+              />
+              <Card className="shadow-soft">
+                <CardHeader title="Request review" subtitle="Deactivate or request deletion of your dealership account." />
                 <CardBody className="space-y-3">
                   {accountRequest?.status === 'pending' && (
                     <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4 text-xs text-ink-soft">
