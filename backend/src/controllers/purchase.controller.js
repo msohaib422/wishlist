@@ -175,11 +175,12 @@ const cancel = asyncHandler(async (req, res) => {
   const purchase = await Purchase.findById(req.params.id);
   if (!purchase) throw ApiError.notFound('Purchase not found');
   const isBuyer = String(purchase.buyer) === String(req.user._id);
-  const isAdmin = req.user.role === 'admin';
-  if (!isBuyer && !isAdmin) throw ApiError.forbidden('You cannot cancel this purchase');
+  if (!isBuyer) throw ApiError.forbidden('You cannot cancel this purchase');
   const updated = await purchaseService.cancel(purchase, req.body.reason, req.user, req.ip);
   return ok(res, { purchase: updated }, 'Purchase cancelled');
 });
+
+const readOnlyAdminPurchase = (_req, _res, next) => next(ApiError.forbidden('Admin purchase access is read-only'));
 
 /** Supersede (never delete) a mistakenly uploaded document. */
 const removeEvidence = asyncHandler(async (req, res) => {
@@ -250,4 +251,5 @@ module.exports = {
   getInvoice,
   downloadInvoice,
   addAdjustment,
+  readOnlyAdminPurchase,
 };

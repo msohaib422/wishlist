@@ -1,31 +1,26 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ShoppingCart, Check, XCircle, Upload, ExternalLink, FileText, Search, Download } from 'lucide-react'
+import { ShoppingCart, Check, XCircle, FileText, Search, Download } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader, Pagination } from '../../components/ui/Misc'
 import VerificationRequiredNotice from '../../components/VerificationRequiredNotice'
 import DataTable from '../../components/ui/DataTable'
 import { Modal } from '../../components/ui/Modal'
-import { Select, Input, Textarea } from '../../components/ui/Input'
+import { Textarea } from '../../components/ui/Input'
 import { EmptyState, ErrorState } from '../../components/ui/States'
 import Button from '../../components/ui/Button'
 import { formatPKR, formatDate, formatDateTime } from '../../lib/utils'
-import { PurchaseStatus, Money, Field, Block, documentLabel, STATUS_OPTIONS } from '../admin/purchases/shared'
+import { PurchaseStatus, Money, Field, Block, STATUS_OPTIONS } from '../admin/purchases/shared'
 import DealerAdvancePanel from '../../components/finance/DealerAdvancePanel'
 import { AdvancePaymentStatus } from '../../components/finance/AdvanceInvoiceDocument'
-
-const DOC_TYPES = ['sales_receipt', 'payment_receipt', 'bank_transfer', 'delivery_document', 'signed_agreement', 'other']
 
 function DealerDetail({ open, onOpenChange, id }) {
   const queryClient = useQueryClient()
   const { data, isLoading } = useQuery({ queryKey: ['dealer-purchase', id], queryFn: () => api.get(`/purchases/${id}`), enabled: Boolean(open && id) })
   const p = data?.data?.purchase
   const [reason, setReason] = useState('')
-  const [files, setFiles] = useState([])
-  const [docType, setDocType] = useState('sales_receipt')
-  const [description, setDescription] = useState('')
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['dealer-purchase', id] })
@@ -35,17 +30,6 @@ function DealerDetail({ open, onOpenChange, id }) {
     mutationFn: () => api.post(`/purchases/${id}/decline`, { reason }),
     onSuccess: () => { toast.success('Purchase declined with a recorded reason'); setReason(''); refresh(); onOpenChange(false) },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not decline'),
-  })
-  const evidence = useMutation({
-    mutationFn: () => {
-      const form = new FormData()
-      files.forEach((f) => form.append('files', f))
-      form.append('documentType', docType)
-      if (description) form.append('description', description)
-      return api.post(`/purchases/${id}/evidence/batch`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
-    },
-    onSuccess: () => { toast.success('Evidence submitted'); setFiles([]); setDescription(''); refresh() },
-    onError: (e) => toast.error(e.response?.data?.message || 'Could not upload evidence'),
   })
 
   const download = async () => {
@@ -81,30 +65,6 @@ function DealerDetail({ open, onOpenChange, id }) {
           </Block>
 
           <DealerAdvancePanel purchase={p} invoice={p.advanceInvoice} onChanged={refresh} />
-
-          <Block title="Transaction evidence" note={`${(p.evidence || []).length} document(s)`}>
-            {p.evidence?.length ? (
-              <ul className="space-y-2">
-                {p.evidence.map((e) => (
-                  <li key={e._id} className="flex items-center justify-between gap-3 border border-line px-3 py-2">
-                    <div className="min-w-0"><p className="truncate text-xs font-bold text-ink">{e.originalName}</p><p className="text-[10px] text-muted">{documentLabel(e.documentType)} · {formatDateTime(e.uploadedAt)}{e.status === 'superseded' ? ' · superseded' : ''}</p></div>
-                    <a href={e.url} target="_blank" rel="noreferrer" className="text-muted hover:text-ink"><ExternalLink className="h-4 w-4" /></a>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="text-xs text-muted">No documents submitted yet.</p>}
-
-            {['confirmed', 'evidence_submitted'].includes(p.status) && (
-              <div className="mt-4 space-y-3 border-t border-line pt-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Select label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>{DOC_TYPES.map((t) => <option key={t} value={t}>{documentLabel(t)}</option>)}</Select>
-                  <Input label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. cleared payment screenshot" />
-                </div>
-                <input type="file" multiple accept="image/*,.pdf" onChange={(e) => setFiles([...(e.target.files || [])])} className="block w-full text-xs" />
-                <div className="flex justify-end"><Button size="sm" variant="accent" loading={evidence.isPending} disabled={!files.length} onClick={() => evidence.mutate()}><Upload className="h-3.5 w-3.5" /> Submit evidence</Button></div>
-              </div>
-            )}
-          </Block>
 
           {p.invoice && (
             <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-200 bg-emerald-50 px-4 py-3">
@@ -157,7 +117,6 @@ export default function DealerPurchasesPage() {
     { key: 'amount', header: 'Amount', render: (r) => <span className="font-bold text-ink">{formatPKR(r.totalAmount, true)}</span> },
     { key: 'date', header: 'Created', render: (r) => formatDate(r.createdAt) },
     { key: 'evidence', header: 'Evidence', render: (r) => <span className="inline-flex items-center gap-1 text-[11px]"><FileText className="h-3.5 w-3.5" />{r.evidence?.length || 0}</span> },
-    { key: 'status', header: 'Status', render: (r) => <PurchaseStatus status={r.status} /> },
     { key: 'advance', header: 'Advance', render: (r) => r.advanceInvoice ? <AdvancePaymentStatus status={r.advanceInvoice.paymentStatus} /> : <span className="text-[11px] text-muted">Awaiting invoice</span> },
     {
       key: 'actions', header: 'Action', render: (r) => r.status === 'pending_dealer_confirmation' ? (
@@ -168,7 +127,7 @@ export default function DealerPurchasesPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Orders" title="Purchases" description="Review purchase requests, confirm or decline them, and submit transaction evidence for verification." />
+      <PageHeader eyebrow="Orders" title="Purchases" description="Review purchase requests, confirm or decline them, and manage purchase invoices." />
       <VerificationRequiredNotice />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative min-w-[220px] flex-1 sm:max-w-sm">

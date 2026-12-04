@@ -42,10 +42,10 @@ router.post('/:id/cancel', validate(idParam, 'params'), validate(purchaseCancelS
 router.patch('/:id/confirm', requireVerifiedDealer, validate(idParam, 'params'), ctrl.dealerConfirm);
 router.post('/:id/decline', requireVerifiedDealer, validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.dealerDecline);
 
-/* Admin verification */
-router.patch('/:id/verification', authorize('admin'), validate(idParam, 'params'), validate(purchaseStatusUpdateSchema), ctrl.adminSetStatus);
-router.post('/:id/verification/request-info', authorize('admin'), validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.requestEvidence);
-router.post('/:id/verification/reject', authorize('admin'), validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.rejectEvidence);
+/* Admin purchase access is strictly read-only */
+router.patch('/:id/verification', authorize('admin'), ctrl.readOnlyAdminPurchase, validate(idParam, 'params'), validate(purchaseStatusUpdateSchema), ctrl.adminSetStatus);
+router.post('/:id/verification/request-info', authorize('admin'), ctrl.readOnlyAdminPurchase, validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.requestEvidence);
+router.post('/:id/verification/reject', authorize('admin'), ctrl.readOnlyAdminPurchase, validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.rejectEvidence);
 
 /* Dealer sale invoice (buyer / dealer / admin only) */
 router.get('/:id/invoice', validate(idParam, 'params'), ctrl.getInvoice);
