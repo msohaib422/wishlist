@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Upload, FileText, Trash2, BadgeCheck, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Upload, FileText, Trash2, BadgeCheck, AlertCircle, CheckCircle2, Landmark, ShieldCheck, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader } from '../../components/ui/Misc'
@@ -20,6 +20,10 @@ export default function VerificationPage() {
   const { data, isLoading } = useQuery({ queryKey: ['dealer', 'profile'], queryFn: () => api.get('/dealers/profile/me') })
   const dealer = data?.data?.dealer
   const { register, handleSubmit, reset } = useForm()
+  const { data: advanceData } = useQuery({ queryKey: ['dealer', 'advance-settings'], queryFn: () => api.get('/dealers/advance-settings') })
+  const advance = advanceData?.data?.config
+  const { register: registerAdvance, handleSubmit: handleAdvanceSubmit, reset: resetAdvance, watch } = useForm()
+  const advanceEnabled = watch('enabled')
 
   useEffect(() => {
     if (dealer) {
@@ -32,11 +36,41 @@ export default function VerificationPage() {
     }
   }, [dealer, reset])
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['dealer', 'profile'] })
+  useEffect(() => {
+    if (advance) {
+      resetAdvance({
+        enabled: advance.enabled,
+        percent: advance.percent === null ? '' : advance.percent,
+        bankName: advance.bank?.bankName || '',
+        accountHolderName: advance.bank?.accountHolderName || '',
+        accountNumber: advance.bank?.accountNumber || '',
+        iban: advance.bank?.iban || '',
+        paymentInstructions: advance.bank?.paymentInstructions || '',
+      })
+    }
+  }, [advance, resetAdvance])
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['dealer', 'profile'] })
+    queryClient.invalidateQueries({ queryKey: ['dealer', 'advance-settings'] })
+  }
   const save = useMutation({
     mutationFn: (values) => api.patch('/dealers/profile', values),
     onSuccess: () => { toast.success('Business profile saved'); refresh() },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not save'),
+  })
+  const saveAdvance = useMutation({
+    mutationFn: (values) => api.patch('/dealers/advance-settings', {
+      enabled: Boolean(values.enabled),
+      percent: values.percent === '' || values.percent === undefined || values.percent === null ? null : Number(values.percent),
+      bankName: values.bankName || '',
+      accountHolderName: values.accountHolderName || '',
+      accountNumber: values.accountNumber || '',
+      iban: values.iban || '',
+      paymentInstructions: values.paymentInstructions || '',
+    }),
+    onSuccess: () => { toast.success('Advance payment settings saved'); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not save advance settings'),
   })
   const upload = useMutation({
     mutationFn: () => { const f = new FormData(); f.append('file', file); f.append('type', docType); return api.post('/dealers/documents', f, { headers: { 'Content-Type': 'multipart/form-data' } }) },
@@ -75,6 +109,55 @@ export default function VerificationPage() {
                 <Input label="Service areas (comma separated)" {...register('serviceAreas')} placeholder="Enter service areas" />
                 <div className="sm:col-span-2"><Textarea label="Description" rows={3} {...register('description')} placeholder="Enter a description" /></div>
                 <div className="sm:col-span-2"><Button type="submit" loading={save.isPending}>Save business profile</Button></div>
+              </form>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Advance payment settings" subtitle="Configure the advance invoice issued to each buyer" action={<Landmark className="h-4 w-4 text-muted" />} />
+            <CardBody>
+              <div className="mb-5 space-y-2">
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas/50 p-3">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#c8a24a]" {...registerAdvance('enabled')} />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold text-ink">Enable advance payments</span>
+                    <span className="mt-0.5 block text-[11px] text-muted">Allow this dealership to issue advance payment invoices. Bank details are required.</span>
+                  </span>
+                </label>
+                <div className="flex flex-wrap items-start gap-2 rounded-xl border border-line p-3 text-[11px] leading-relaxed text-muted">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                  <span>
+                    Platform default: <b className="text-ink">{advance?.admin?.defaultPercent ?? '—'}%</b> · Maximum allowed:{' '}
+                    <b className="text-ink">{advance?.admin?.maxPercent ?? '—'}%</b>. Leave the percentage blank to use the platform default.
+                  </span>
+                </div>
+                {advance && !advance.admin?.featureEnabled && (
+                  <div className="flex items-start gap-2 rounded-xl border border-warning/20 bg-warning/5 p-3 text-[11px] font-medium text-warning">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                    Advance payments are currently disabled by the administrator. You can save your details, but invoices cannot be generated until the feature is enabled.
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleAdvanceSubmit((v) => saveAdvance.mutate(v))} className="grid gap-4 sm:grid-cols-2">
+                <Input label="Advance percentage (%)" type="number" min="0.01" max={advance?.admin?.maxPercent || 100} step="0.5" {...registerAdvance('percent')} placeholder={`Default ${advance?.admin?.defaultPercent ?? 2}%`} hint="Must not exceed the admin limit" />
+                <div className="sm:col-span-2">
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">Bank / payment details</p>
+                  <p className="text-[11px] text-muted">These details are private and are copied onto each invoice snapshot.</p>
+                </div>
+                <Input label="Bank name" {...registerAdvance('bankName')} placeholder="e.g. HBL" />
+                <Input label="Account holder name" {...registerAdvance('accountHolderName')} placeholder="e.g. City Motors" />
+                <Input label="Account number" {...registerAdvance('accountNumber')} placeholder="e.g. 0123456789" />
+                <Input label="IBAN (optional)" {...registerAdvance('iban')} placeholder="e.g. PK36 HBLB 0000 0000 0000 0000" />
+                <div className="sm:col-span-2">
+                  <Textarea label="Payment instructions (optional)" rows={2} {...registerAdvance('paymentInstructions')} placeholder="e.g. Transfer via bank transfer and quote the invoice number as reference" />
+                </div>
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                  <p className="text-[11px] text-muted">
+                    {advanceEnabled ? 'Bank name, holder and account number are required.' : 'Enable the feature to issue invoices.'}
+                  </p>
+                  <Button type="submit" variant="accent" loading={saveAdvance.isPending}>Save advance settings</Button>
+                </div>
               </form>
             </CardBody>
           </Card>

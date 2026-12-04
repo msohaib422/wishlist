@@ -109,7 +109,7 @@ const publicList = asyncHandler(async (req, res) => {
 
 const getPublic = asyncHandler(async (req, res) => {
   const dealer = await Dealer.findOne({ _id: req.params.id, verificationStatus: 'verified' })
-    .select('-documents')
+    .select('-documents -advancePayment')
     .populate('user', 'name avatar')
     .lean();
   if (!dealer) throw ApiError.notFound('Dealer not found');

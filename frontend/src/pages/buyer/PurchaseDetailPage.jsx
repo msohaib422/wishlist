@@ -12,6 +12,7 @@ import Button from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Modal'
 import { Textarea } from '../../components/ui/Input'
 import { formatINR, formatDate, cn } from '../../lib/utils'
+import AdvancePaymentSection from '../../components/finance/AdvancePaymentSection'
 
 const steps = ['initiated', 'pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'verified']
 
@@ -77,6 +78,8 @@ export default function PurchaseDetailPage() {
               {purchase.dealerNote && <div className="mt-3 rounded-xl bg-canvas p-3 text-xs text-muted">Dealer note: {purchase.dealerNote}</div>}
             </CardBody>
           </Card>
+
+          <AdvancePaymentSection purchase={purchase} />
 
           <Card>
             <CardHeader title="Proof of sale" subtitle="Upload a booking receipt or invoice for admin verification" />

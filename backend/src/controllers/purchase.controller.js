@@ -47,6 +47,7 @@ const myPurchases = asyncHandler(async (req, res) => {
       { path: 'dealer', select: 'businessName address' },
       { path: 'vehicle', populate: { path: 'manufacturer', select: 'name' } },
       { path: 'invoice', select: 'invoiceNumber paymentStatus totalPayable' },
+      { path: 'advanceInvoice', select: 'invoiceNumber paymentStatus advanceAmount advancePercent issuedAt' },
     ])
     .sort({ createdAt: -1 })
     .lean();
@@ -103,6 +104,7 @@ const dealerPurchases = asyncHandler(async (req, res) => {
         { path: 'vehicle', populate: { path: 'manufacturer', select: 'name' } },
         { path: 'buyer', select: 'name' },
         { path: 'invoice', select: 'invoiceNumber' },
+        { path: 'advanceInvoice', select: 'invoiceNumber paymentStatus advanceAmount' },
       ])
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)

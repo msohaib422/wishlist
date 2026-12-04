@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/purchase.controller');
+const advanceCtrl = require('../controllers/advanceInvoice.controller');
 const { protect, authorize, requireVerifiedDealer } = require('../middleware/auth');
 const { uploadDocument, uploadDocuments } = require('../middleware/upload');
 const validate = require('../middleware/validate');
@@ -11,6 +12,8 @@ const {
   purchaseStatusUpdateSchema,
   purchaseCancelSchema,
   purchaseDecisionReasonSchema,
+  advanceEvidenceSchema,
+  advanceVerificationSchema,
 } = require('../utils/validators');
 
 router.use(protect);
@@ -20,6 +23,13 @@ router.post('/groups/:groupId', validate(groupIdParam, 'params'), validate(purch
 router.get('/mine', ctrl.myPurchases);
 router.get('/dealer/list', requireVerifiedDealer, ctrl.dealerPurchases);
 router.get('/admin/list', authorize('admin'), ctrl.adminList);
+
+/* Advance payment invoice (dealer-issued, separate from the final sale invoice) */
+router.post('/:id/advance-invoice', requireVerifiedDealer, validate(idParam, 'params'), advanceCtrl.generate);
+router.get('/:id/advance-invoice', validate(idParam, 'params'), advanceCtrl.getForPurchase);
+router.get('/:id/advance-invoice/pdf', validate(idParam, 'params'), advanceCtrl.downloadPdf);
+router.post('/:id/advance-invoice/evidence', validate(idParam, 'params'), uploadDocument, validate(advanceEvidenceSchema), advanceCtrl.submitEvidence);
+router.patch('/:id/advance-invoice/verification', requireVerifiedDealer, validate(idParam, 'params'), validate(advanceVerificationSchema), advanceCtrl.decideVerification);
 
 /* Buyer / shared */
 router.get('/:id', validate(idParam, 'params'), ctrl.getById);

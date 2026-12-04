@@ -133,6 +133,9 @@ const purchaseSchema = new mongoose.Schema(
 
     /** Dealer sale invoice, raised exactly once when the purchase is verified. */
     invoice: { type: mongoose.Schema.Types.ObjectId, ref: 'DealerInvoice' },
+
+    /** Dealer-issued advance payment invoice (independent of final sale invoice). */
+    advanceInvoice: { type: mongoose.Schema.Types.ObjectId, ref: 'AdvanceInvoice' },
   },
   { timestamps: true }
 );
