@@ -1,44 +1,62 @@
 const Group = require('../models/Group');
 const GroupMember = require('../models/GroupMember');
 const DealerOffer = require('../models/DealerOffer');
+const SavedGroup = require('../models/SavedGroup');
 const OfferRevision = require('../models/OfferRevision');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { submitOffer, reviseOffer, compareOffers, notifyAdmins } = require('../services/offer.service');
+const { listOpportunities, opportunityDetail } = require('../services/eligibleGroups.service');
 const { activeMemberIds } = require('../services/voting.service');
 const { notifyMany } = require('../services/notification.service');
 
+/**
+ * Dealer opportunity discovery. Only locked groups with target reached and an
+ * open quotation window are returned in the default (active) view.
+ * Search, filters and sorting are applied against real database records.
+ */
 const eligibleGroups = asyncHandler(async (req, res) => {
-  const now = new Date();
-  // Buyer-created groups start as 'forming' (no quoteDeadline yet) and only get a
-  // quoteDeadline when they lock. Return both phases so new groups are visible to
-  // dealers immediately, while still hiding closed/expired quotation windows.
-  const groups = await Group.find({
-    isDeleted: { $ne: true },
-    $or: [
-      { status: 'forming', joinDeadline: { $gt: now } },
-      { status: 'locked', quoteDeadline: { $gt: now } },
-    ],
-  })
-    .populate({ path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } })
-    .sort({ quoteDeadline: 1 })
-    .lean();
+  const result = await listOpportunities({ dealer: req.dealer, query: req.query || {} });
+  return ok(res, result);
+});
 
-  const mine = await DealerOffer.find({ dealer: req.dealer._id }).select('group').lean();
-  const offered = new Set(mine.map((o) => String(o.group)));
-  const items = await Promise.all(groups.map(async (g) => {
-    const memberCount = await GroupMember.countDocuments({ group: g._id, status: 'active' });
-    const deadline = g.quoteDeadline || g.joinDeadline;
-    return {
-      ...g,
-      memberCount,
-      alreadyOffered: offered.has(String(g._id)),
-      progressPercent: g.targetSize ? Math.min(100, Math.round((memberCount / g.targetSize) * 100)) : 0,
-      timeLeftHours: deadline ? Math.max(0, Math.round((deadline.getTime() - now.getTime()) / 3600000)) : 0,
-    };
-  }));
-  return ok(res, { items });
+/**
+ * Read-only discovery for dealers whose verification is still pending.
+ * Same marketplace data, but no submission action is possible until verified.
+ */
+const eligiblePreview = asyncHandler(async (req, res) => {
+  const result = await listOpportunities({ dealer: req.dealer, query: req.query || {} });
+  return ok(res, { ...result, preview: true });
+});
+
+/** Group-level detail for the opportunity marketplace (no member privacy data). */
+const eligibleGroupDetail = asyncHandler(async (req, res) => {
+  const detail = await opportunityDetail({ groupId: req.params.groupId, dealer: req.dealer });
+  if (!detail) throw ApiError.notFound('This opportunity is no longer available for quotations');
+  return ok(res, { opportunity: detail });
+});
+
+/** Bookmarked opportunities, persisted in the database. */
+const savedGroups = asyncHandler(async (req, res) => {
+  const result = await listOpportunities({ dealer: req.dealer, query: { view: 'saved', sort: 'newest' } });
+  return ok(res, { items: result.items, summary: result.summary });
+});
+
+const saveGroup = asyncHandler(async (req, res) => {
+  const exists = await Group.exists({ _id: req.params.groupId, isDeleted: { $ne: true } });
+  if (!exists) throw ApiError.notFound('Group not found');
+  await SavedGroup.findOneAndUpdate(
+    { dealer: req.dealer._id, group: req.params.groupId },
+    { $setOnInsert: { dealer: req.dealer._id, group: req.params.groupId } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  return ok(res, { saved: true }, 'Opportunity saved');
+});
+
+const unsaveGroup = asyncHandler(async (req, res) => {
+  await SavedGroup.deleteOne({ dealer: req.dealer._id, group: req.params.groupId });
+  return ok(res, { saved: false }, 'Opportunity removed from saved');
 });
 
 const submit = asyncHandler(async (req, res) => {
@@ -137,4 +155,7 @@ const compare = asyncHandler(async (req, res) => {
   return ok(res, { ...result, selectedOffer: group.selectedOffer || null, groupStatus: group.status });
 });
 
-module.exports = { eligibleGroups, submit, myOffers, getOffer, revise, withdraw, compare, selectedDeals };
+module.exports = {
+  eligibleGroups, eligiblePreview, eligibleGroupDetail, savedGroups, saveGroup, unsaveGroup,
+  submit, myOffers, getOffer, revise, withdraw, compare, selectedDeals,
+};
