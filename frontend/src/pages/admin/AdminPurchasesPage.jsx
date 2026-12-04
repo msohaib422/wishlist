@@ -7,7 +7,7 @@ import { Select, Input } from '../../components/ui/Input'
 import { EmptyState, ErrorState, SkeletonTable } from '../../components/ui/States'
 import Button from '../../components/ui/Button'
 import { formatDate, formatDateTime } from '../../lib/utils'
-import { PurchaseStatus, Money, STATUS_OPTIONS } from './purchases/shared'
+import { Money, STATUS_OPTIONS } from './purchases/shared'
 import PurchaseDetailsModal from './purchases/PurchaseDetailsModal'
 
 const PAGE_SIZE = 10
@@ -50,7 +50,6 @@ function Row({ purchase: p, onView }) {
         </td>
         <td className="px-4 py-3 text-right"><Money value={p.totalAmount} currency={p.agreedTerms?.currency} className="text-xs font-bold text-ink" /></td>
         <td className="px-4 py-3 text-[11px] text-ink-soft"><span className="block">{p.quotationSnapshot?.estimatedDeliveryTimeframe || `${p.quotationSnapshot?.deliveryDays ?? p.deliveryDays ?? '—'} days`}</span></td>
-        <td className="px-4 py-3"><PurchaseStatus status={p.status} /></td>
         <td className="px-4 py-3 text-[11px] text-muted">{formatDate(p.createdAt)}</td>
         <td className="px-4 py-3 text-[11px] text-muted">{formatDateTime(p.updatedAt)}</td>
         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -164,11 +163,11 @@ export default function AdminPurchasesPage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[880px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-line bg-canvas/60 text-[10px] font-bold uppercase tracking-wider text-muted">
                   <th className="px-4 py-3">Purchase ID</th><th className="px-4 py-3">Group</th><th className="px-4 py-3">Dealer</th><th className="px-4 py-3">Quotation</th>
-                  <th className="px-4 py-3 text-right">Final price</th><th className="px-4 py-3">Delivery</th><th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Final price</th><th className="px-4 py-3">Delivery</th>
                   <th className="px-4 py-3">Initiated</th><th className="px-4 py-3">Last updated</th><th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>

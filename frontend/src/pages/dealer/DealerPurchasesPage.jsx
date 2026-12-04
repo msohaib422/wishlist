@@ -117,7 +117,6 @@ export default function DealerPurchasesPage() {
     { key: 'amount', header: 'Amount', render: (r) => <span className="font-bold text-ink">{formatPKR(r.totalAmount, true)}</span> },
     { key: 'date', header: 'Created', render: (r) => formatDate(r.createdAt) },
     { key: 'evidence', header: 'Evidence', render: (r) => <span className="inline-flex items-center gap-1 text-[11px]"><FileText className="h-3.5 w-3.5" />{r.evidence?.length || 0}</span> },
-    { key: 'status', header: 'Status', render: (r) => <PurchaseStatus status={r.status} /> },
     { key: 'advance', header: 'Advance', render: (r) => r.advanceInvoice ? <AdvancePaymentStatus status={r.advanceInvoice.paymentStatus} /> : <span className="text-[11px] text-muted">Awaiting invoice</span> },
     {
       key: 'actions', header: 'Action', render: (r) => r.status === 'pending_dealer_confirmation' ? (
