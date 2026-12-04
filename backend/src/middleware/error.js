@@ -39,6 +39,7 @@ function errorHandler(err, req, res, _next) {
   res.status(status).json({
     success: false,
     message,
+    ...(err.errorCode ? { code: err.errorCode } : {}),
     ...(details ? { details } : {}),
     ...(config.isProd ? {} : status >= 500 ? { stack: err.stack } : {}),
   });

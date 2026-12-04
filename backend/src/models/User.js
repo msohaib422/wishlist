@@ -2,6 +2,10 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const USER_ROLES = ['buyer', 'dealer', 'admin'];
+const VERIFICATION_STATUSES = [
+  'not_started', 'in_progress', 'submitted', 'under_review', 'action_required',
+  'unverified', 'pending', 'verified', 'rejected', 'suspended', 'expired',
+];
 
 const userSchema = new mongoose.Schema(
   {
@@ -30,9 +34,12 @@ const userSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     verificationStatus: {
       type: String,
-      enum: ['unverified', 'pending', 'verified', 'rejected', 'suspended'],
+      enum: VERIFICATION_STATUSES,
       default: 'unverified',
     },
+    // Incremented on password change / "sign out other sessions" so tokens
+    // issued before the change are rejected by the auth middleware.
+    sessionVersion: { type: Number, default: 0, min: 0 },
     rejectionReason: { type: String, default: '', maxlength: 500 },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     reviewedAt: { type: Date },

@@ -51,13 +51,20 @@ const NAV = {
 
 const ACCOUNT_PATH = {
   buyer: '/app/profile',
-  dealer: '/dealer/verification',
+  dealer: '/dealer/settings',
   admin: '/admin/settings',
+}
+
+// Dealers manage profile details inside Settings → Profile Management only.
+const PROFILE_PATH = {
+  buyer: '/app/profile',
+  admin: '/app/profile',
 }
 
 function SidebarContent({ role, onNavigate, onLogout }) {
   const items = NAV[role] || NAV.buyer
   const accountPath = ACCOUNT_PATH[role] || ACCOUNT_PATH.buyer
+  const profilePath = PROFILE_PATH[role] || PROFILE_PATH.buyer
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5"><Logo to={role === 'admin' ? '/admin' : role === 'dealer' ? '/dealer' : '/app'} /></div>
@@ -82,18 +89,20 @@ function SidebarContent({ role, onNavigate, onLogout }) {
         ))}
       </nav>
       <div className="mt-auto space-y-0.5 border-t border-line px-3 py-3">
-        <NavLink
-          to="/app/profile"
-          end
-          onClick={onNavigate}
-          className={({ isActive }) => cn(
-            'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition',
-            isActive ? 'bg-ink text-white shadow-sm' : 'text-muted hover:bg-canvas hover:text-ink'
-          )}
-        >
-          <UserRound className="h-4.5 w-4.5 shrink-0" />
-          <span className="truncate">Profile</span>
-        </NavLink>
+        {role !== 'dealer' && (
+          <NavLink
+            to={profilePath}
+            end
+            onClick={onNavigate}
+            className={({ isActive }) => cn(
+              'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition',
+              isActive ? 'bg-ink text-white shadow-sm' : 'text-muted hover:bg-canvas hover:text-ink'
+            )}
+          >
+            <UserRound className="h-4.5 w-4.5 shrink-0" />
+            <span className="truncate">Profile</span>
+          </NavLink>
+        )}
         <NavLink
           to={accountPath}
           end

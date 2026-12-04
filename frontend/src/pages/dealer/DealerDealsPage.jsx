@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Handshake, ArrowRight, CircleDollarSign } from 'lucide-react'
 import api from '../../lib/api'
 import { PageHeader } from '../../components/ui/Misc'
+import VerificationRequiredNotice from '../../components/VerificationRequiredNotice'
 import { StatusBadge } from '../../components/ui/Badge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { formatINR, formatDate } from '../../lib/utils'
@@ -14,6 +15,7 @@ export default function DealerDealsPage() {
   return (
     <div>
       <PageHeader eyebrow="Won business" title="Selected deals" description="Groups that selected your quotation. Purchases are completed individually by each buyer." />
+      <VerificationRequiredNotice />
       {isError ? <ErrorState onRetry={refetch} /> : isLoading ? <LoadingState /> : items.length ? (
         <div className="grid gap-5 lg:grid-cols-2">
           {items.map((g) => (

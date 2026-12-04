@@ -8,6 +8,7 @@ import { ClipboardList, MapPin, Clock, UsersRound, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader, Progress } from '../../components/ui/Misc'
+import VerificationRequiredNotice from '../../components/VerificationRequiredNotice'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { Input, Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
@@ -79,6 +80,7 @@ export default function EligibleGroupsPage() {
   return (
     <div>
       <PageHeader eyebrow="Sales pipeline" title="Eligible groups" description="Locked groups actively seeking quotations from verified dealerships." />
+      <VerificationRequiredNotice />
       {isError ? <ErrorState onRetry={refetch} /> : isLoading ? <LoadingState /> : groups.length ? (
         <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
           {groups.map((g) => (

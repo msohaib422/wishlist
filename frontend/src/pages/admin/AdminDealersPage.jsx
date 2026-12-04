@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Eye, BadgeCheck, XCircle, Trash2, User, Phone, MapPin, Calendar, ShieldCheck, ShieldX, FileText, Building2 } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Eye, BadgeCheck, XCircle, Trash2, User, Phone, MapPin, Calendar, ShieldCheck, ShieldX, FileText, Building2, Clock3, MessageSquareWarning } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import AdminList from './AdminList'
@@ -19,7 +19,17 @@ export default function AdminDealersPage() {
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(null)
   const [verifyTarget, setVerifyTarget] = useState(null)
+  const [feedbackTarget, setFeedbackTarget] = useState(null)
+  const [feedbackReason, setFeedbackReason] = useState('')
+  const [feedbackSection, setFeedbackSection] = useState('')
   const { register, handleSubmit, reset } = useForm()
+
+  const { data: applicationData } = useQuery({
+    queryKey: ['admin', 'dealer-verification', viewing?._id],
+    queryFn: () => api.get(`/admin/dealers/${viewing._id}/verification`),
+    enabled: Boolean(viewing?._id),
+  })
+  const application = applicationData?.data?.verification
 
   const openView = (d) => setViewing(d)
   const openEdit = (d) => {
@@ -39,14 +49,28 @@ export default function AdminDealersPage() {
   })
 
   const decide = useMutation({
-    mutationFn: ({ id, decision, reason }) => api.patch(`/admin/dealers/${id}/decision`, { decision, reason }),
-    onSuccess: () => { toast.success('Verification updated'); setRejecting(null); setReason(''); queryClient.invalidateQueries() },
+    mutationFn: ({ id, decision, reason, section }) => api.patch(`/admin/dealers/${id}/decision`, { decision, reason, section }),
+    onSuccess: () => {
+      toast.success('Verification updated')
+      setRejecting(null); setFeedbackTarget(null); setReason(''); setFeedbackReason('')
+      queryClient.invalidateQueries()
+    },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not update'),
   })
 
   const confirmReject = () => {
     if (!reason.trim()) { toast.error('Rejection reason is required'); return }
     decide.mutate({ id: rejecting._id, decision: 'rejected', reason: reason.trim() })
+  }
+  const openFeedback = (d) => { setFeedbackTarget(d); setFeedbackReason(''); setFeedbackSection('') }
+  const confirmFeedback = () => {
+    if (!feedbackReason.trim()) { toast.error('Please describe what needs correction'); return }
+    decide.mutate({
+      id: feedbackTarget._id,
+      decision: 'action_required',
+      reason: feedbackReason.trim(),
+      section: feedbackSection,
+    })
   }
 
   const remove = useMutation({
@@ -67,7 +91,14 @@ export default function AdminDealersPage() {
   return (
     <>
       <AdminList eyebrow="Trust" title="Dealer management" description="Manage dealership accounts." queryKey="admin-dealers" endpoint="/admin/dealers" searchPlaceholder="Search name or email…"
-        filters={[{ key: 'status', label: 'All statuses', options: [{ value: 'verified', label: 'Verified' }, { value: 'unverified', label: 'Unverified' }] }]}
+        filters={[{ key: 'status', label: 'All statuses', options: [
+          { value: 'verified', label: 'Verified' },
+          { value: 'submitted', label: 'Submitted' },
+          { value: 'under_review', label: 'Under review' },
+          { value: 'action_required', label: 'Action required' },
+          { value: 'rejected', label: 'Rejected' },
+          { value: 'unverified', label: 'Not started' },
+        ] }]}
         columns={columns} rowActionsClassName="text-center"
         rowActions={(r) => (
           <div className="flex items-center justify-center gap-1">
@@ -80,6 +111,12 @@ export default function AdminDealersPage() {
               <button onClick={() => setVerifyTarget({ d: r, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
             ) : (
               <>
+                {['submitted', 'under_review'].includes(r.verificationStatus) && (
+                  <>
+                    <button onClick={() => decide.mutate({ id: r._id, decision: 'under_review' })} title="Mark under review" className="rounded-lg p-2 text-info hover:bg-info/10"><Clock3 className="h-4 w-4" /></button>
+                    <button onClick={() => openFeedback(r)} title="Request corrections" className="rounded-lg p-2 text-warning hover:bg-warning/10"><MessageSquareWarning className="h-4 w-4" /></button>
+                  </>
+                )}
                 <button onClick={() => setVerifyTarget({ d: r, decision: 'verified' })} title="Verify" className="rounded-lg p-2 text-success hover:bg-success/10"><BadgeCheck className="h-4 w-4" /></button>
                 <button onClick={() => openReject(r)} title="Reject" className="rounded-lg p-2 text-danger hover:bg-danger/10"><XCircle className="h-4 w-4" /></button>
               </>
@@ -136,6 +173,42 @@ export default function AdminDealersPage() {
             </section>
 
             <section>
+              <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Verification application</h4>
+              {application ? (
+                <div className="space-y-3">
+                  {Object.entries(application.sections || {}).map(([name, values]) => (
+                    <div key={name} className="rounded-xl border border-line bg-canvas/40 p-3">
+                      <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-accent-dark">{name.replace(/_/g, ' ')}</p>
+                      <div className="grid gap-1.5 sm:grid-cols-2">
+                        {Object.entries(values || {}).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([key, value]) => (
+                          <p key={key} className="text-[11px] text-ink-soft"><span className="font-semibold capitalize text-muted">{key.replace(/([A-Z])/g, ' $1')}: </span>{String(value)}</p>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <InfoRow icon={Calendar} label="Submitted" value={formatDate(application.submissions?.at(-1)?.submittedAt)} />
+                    <InfoRow icon={ShieldCheck} label="Revision" value={application.revision || 0} />
+                  </div>
+                  {application.feedback?.message && (
+                    <div className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-xs text-ink-soft">
+                      <p className="font-bold text-ink">Latest feedback {application.feedback.section ? `· ${application.feedback.section}` : ''}</p>
+                      <p className="mt-1">{application.feedback.message}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">Activity</p>
+                    <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-line p-2 text-[11px] text-ink-soft">
+                      {(application.history || []).slice().reverse().map((h, i) => (
+                        <p key={`${h.at}-${i}`}><span className="font-semibold capitalize">{h.action.replace(/_/g, ' ')}</span> · {formatDate(h.at)}{h.message ? ` — ${h.message}` : ''}</p>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : <p className="text-xs text-muted">No application has been submitted yet.</p>}
+            </section>
+
+            <section>
               <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Uploaded Documents</h4>
               {(v.documents || []).length ? (
                 <div className="space-y-2">
@@ -188,6 +261,21 @@ export default function AdminDealersPage() {
           <p className="text-sm text-muted">Provide a reason for rejecting this dealer's verification request. This reason will be shared with the dealer.</p>
           <Textarea label="Rejection reason" rows={4} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Incomplete documents" />
           {!reason.trim() && <p className="text-xs text-danger">Rejection reason is required.</p>}
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(feedbackTarget)} onOpenChange={(v) => !v && setFeedbackTarget(null)} title="Request corrections" size="sm"
+        footer={<><Button variant="ghost" onClick={() => setFeedbackTarget(null)}>Cancel</Button><Button variant="accent" loading={decide.isPending} disabled={!feedbackReason.trim()} onClick={confirmFeedback}>Send feedback</Button></>}>
+        <div className="space-y-3">
+          <p className="text-sm text-muted">Describe what the dealer must correct. This feedback is shown in their Verification page and they can resubmit afterwards.</p>
+          <Select label="Affected section" value={feedbackSection} onChange={(e) => setFeedbackSection(e.target.value)}>
+            <option value="">All sections</option>
+            <option value="identity">Business identity</option>
+            <option value="representative">Representative</option>
+            <option value="address">Business address</option>
+            <option value="operations">Operations & profile</option>
+          </Select>
+          <Textarea label="Feedback *" rows={4} value={feedbackReason} onChange={(e) => setFeedbackReason(e.target.value)} placeholder="e.g. Please correct the CNIC number in the representative section" />
         </div>
       </Modal>
 

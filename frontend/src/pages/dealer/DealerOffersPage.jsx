@@ -8,6 +8,7 @@ import { GitCompareArrows, Pencil, Eye, Ban } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader, Pagination } from '../../components/ui/Misc'
+import VerificationRequiredNotice from '../../components/VerificationRequiredNotice'
 import { StatusBadge } from '../../components/ui/Badge'
 import DataTable from '../../components/ui/DataTable'
 import { EmptyState, ErrorState } from '../../components/ui/States'
@@ -88,6 +89,7 @@ export default function DealerOffersPage() {
   return (
     <div>
       <PageHeader eyebrow="Sales" title="My quotations" description="Track, revise and withdraw your submissions. History is preserved for every version." />
+      <VerificationRequiredNotice />
       {isError ? <ErrorState onRetry={refetch} /> : (data?.data?.length || 0) > 0 ? (
         <div className="overflow-hidden rounded-2xl border border-line bg-surface">
           <DataTable columns={columns} data={data.data} onRowClick={(r) => navigate(`/groups/${r.group?._id}/offers`)} />
