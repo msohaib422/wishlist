@@ -6,8 +6,8 @@ const OfferRevision = require('../models/OfferRevision');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
-const { submitOffer, reviseOffer, compareOffers, notifyAdmins } = require('../services/offer.service');
-const { listOpportunities, opportunityDetail } = require('../services/eligibleGroups.service');
+const { submitOffer, reviseOffer, compareOffers, notifyAdmins, expireOffers } = require('../services/offer.service');
+const { listOpportunities, opportunityDetail, reference } = require('../services/eligibleGroups.service');
 const { activeMemberIds } = require('../services/voting.service');
 const { notifyMany } = require('../services/notification.service');
 
@@ -70,22 +70,62 @@ const submit = asyncHandler(async (req, res) => {
   return created(res, { offer }, 'Quotation submitted successfully');
 });
 
+/** Dealer-owned quotations with real metrics, search, filters and sorting. */
 const myOffers = asyncHandler(async (req, res) => {
+  // Keep stored statuses in sync with their validity window, using the
+  // established offer lifecycle service (same logic used by admin reads).
+  await expireOffers();
   const q = req.query || {};
-  const filter = { dealer: req.dealer._id };
-  if (q.status) filter.status = q.status;
-  const page = q.page || 1;
-  const limit = q.limit || 12;
-  const [items, total] = await Promise.all([
-    DealerOffer.find(filter)
-      .populate({ path: 'group', populate: { path: 'vehicle', populate: { path: 'manufacturer', select: 'name' } } })
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean(),
-    DealerOffer.countDocuments(filter),
-  ]);
-  return paginated(res, { items, page, limit, total });
+  const all = await DealerOffer.find({ dealer: req.dealer._id })
+    .populate({ path: 'group', populate: { path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } } })
+    .lean();
+
+  const revisions = await OfferRevision.find({ offer: { $in: all.map((o) => o._id) } })
+    .sort({ revisionNumber: 1 }).lean();
+  const lastRevisionAt = new Map();
+  for (const r of revisions) lastRevisionAt.set(String(r.offer), r.createdAt);
+
+  const summary = { total: all.length, active: 0, selected: 0, not_selected: 0, withdrawn: 0, expired: 0 };
+  for (const o of all) if (Object.prototype.hasOwnProperty.call(summary, o.status)) summary[o.status] += 1;
+  summary.withdrawnOrExpired = summary.withdrawn + summary.expired;
+
+  let items = all.map((o) => ({
+    ...o,
+    reference: `Q-${String(o._id).slice(-6).toUpperCase()}`,
+    groupReference: o.group ? reference(o.group._id) : '',
+    lastRevisionAt: lastRevisionAt.get(String(o._id)) || o.createdAt,
+  }));
+
+  if (q.status === 'closed') items = items.filter((o) => ['withdrawn', 'expired'].includes(o.status));
+  else if (q.status && q.status !== 'all') items = items.filter((o) => o.status === q.status);
+  if (q.search) {
+    const needle = String(q.search).toLowerCase();
+    items = items.filter((o) => [
+      o.group?.title,
+      o.group?.description,
+      o.groupReference,
+      o.group?.vehicle?.manufacturer?.name,
+      o.group?.vehicle?.model,
+      o.group?.vehicle?.variant,
+    ].some((field) => String(field || '').toLowerCase().includes(needle)));
+  }
+
+  const sorters = {
+    newest: (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
+    oldest: (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
+    price_high: (a, b) => b.finalPrice - a.finalPrice,
+    price_low: (a, b) => a.finalPrice - b.finalPrice,
+    revised: (a, b) => new Date(b.lastRevisionAt || b.createdAt) - new Date(a.lastRevisionAt || a.createdAt),
+  };
+  items.sort(sorters[q.sort] || sorters.newest);
+
+  const page = Number(q.page) || 1;
+  const limit = Number(q.limit) || 12;
+  const total = items.length;
+  return paginated(res, {
+    items: items.slice((page - 1) * limit, page * limit),
+    page, limit, total, summary,
+  });
 });
 
 const getOffer = asyncHandler(async (req, res) => {
@@ -94,6 +134,9 @@ const getOffer = asyncHandler(async (req, res) => {
     .populate('dealer')
     .lean();
   if (!offer) throw ApiError.notFound('Offer not found');
+  if (String(offer.dealer?._id || offer.dealer) !== String(req.dealer._id)) {
+    throw ApiError.forbidden('This quotation does not belong to your dealership');
+  }
   const revisions = await OfferRevision.find({ offer: offer._id }).sort({ revisionNumber: 1 }).lean();
   return ok(res, { offer, revisions });
 });

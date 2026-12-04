@@ -247,6 +247,14 @@ const booleanQuery = z.preprocess(
   (v) => (v === undefined || v === null || v === '' ? undefined : typeof v === 'string' ? ['true', '1', 'yes'].includes(v.toLowerCase()) : Boolean(v)),
   z.boolean().optional()
 );
+/** My Quotations: server-side search, status filter and sorting. */
+const dealerOfferQuerySchema = z.object({
+  ...pagination,
+  status: z.enum(['all', 'active', 'selected', 'not_selected', 'withdrawn', 'expired', 'closed']).default('all'),
+  search: z.string().trim().max(120).optional(),
+  sort: z.enum(['newest', 'oldest', 'price_high', 'price_low', 'revised']).default('newest'),
+});
+
 const eligibleQuerySchema = z.object({
   view: z.enum(['active', 'closed', 'saved']).default('active'),
   search: z.string().trim().max(120).optional(),
@@ -595,6 +603,7 @@ module.exports = {
   selectDealSchema,  offerCreateSchema,
   offerReviseSchema,
   offerQuerySchema,
+  dealerOfferQuerySchema,
   eligibleQuerySchema,
   adminQuotationQuerySchema,
   adminFlagSchema,
