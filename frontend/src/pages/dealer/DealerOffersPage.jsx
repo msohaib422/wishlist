@@ -11,7 +11,6 @@ import { useDebouncedValue } from '../../lib/hooks'
 import { PageHeader, Pagination } from '../../components/ui/Misc'
 import VerificationRequiredNotice from '../../components/VerificationRequiredNotice'
 import { StatusBadge } from '../../components/ui/Badge'
-import DataTable from '../../components/ui/DataTable'
 import { EmptyState, ErrorState, SkeletonTable } from '../../components/ui/States'
 import { Select, Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
@@ -20,6 +19,8 @@ import { cn, formatDate, getErrorMessage } from '../../lib/utils'
 import QuotationActionsMenu from './quotations/QuotationActionsMenu'
 import QuotationDetailsModal from './quotations/QuotationDetailsModal'
 import ReviseQuotationModal from './quotations/ReviseQuotationModal'
+import QuotationErrorBoundary from './quotations/QuotationErrorBoundary'
+import QuotationTable from './quotations/QuotationTable'
 import {
   STATUS_INFO, currentVersion, quotationMoney, groupReference,
   revisionRule, withdrawalRule,
@@ -220,25 +221,31 @@ export default function DealerOffersPage() {
           <ErrorState message={getErrorMessage(error) || 'Could not load your quotations.'} onRetry={refetch} />
         ) : (
           <div className={cn('transition-opacity', isFetching && 'opacity-70')}>
-            <DataTable columns={columns} data={offers} onRowClick={(r) => { setDetailId(r._id); setDetailTab('overview') }} empty={emptyState} />
+            <QuotationTable columns={columns} data={offers} onRowClick={(r) => { setDetailId(r._id); setDetailTab('overview') }} empty={emptyState} />
             {offers.length > 0 && <Pagination meta={meta} onPage={setPage} />}
           </div>
         )}
       </div>
 
       {detailOffer && (
-        <QuotationDetailsModal
-          key={`${detailId}-${detailTab}`}
-          quotation={detailOffer}
-          initialTab={detailTab}
-          onClose={() => setDetailId(null)}
-          onRevise={(o) => { setDetailId(null); setRevising(offers.find((x) => x._id === o._id) || o) }}
-          onWithdraw={(o) => { setDetailId(null); setWithdrawing(offers.find((x) => x._id === o._id) || o); setReason('') }}
-        />
+        <QuotationErrorBoundary key={`detail-${detailId}-${detailTab}`} onClose={() => setDetailId(null)}>
+          <QuotationDetailsModal
+            quotation={detailOffer}
+            initialTab={detailTab}
+            onClose={() => setDetailId(null)}
+            onRevise={(o) => { setDetailId(null); setRevising(offers.find((x) => x._id === o._id) || o) }}
+            onWithdraw={(o) => { setDetailId(null); setWithdrawing(offers.find((x) => x._id === o._id) || o); setReason('') }}
+          />
+        </QuotationErrorBoundary>
       )}
 
-      {revising && <ReviseQuotationModal key={revising._id} offer={revising} onClose={() => setRevising(null)} />}
+      {revising && (
+        <QuotationErrorBoundary key={`revise-${revising._id}`} onClose={() => setRevising(null)}>
+          <ReviseQuotationModal offer={revising} onClose={() => setRevising(null)} />
+        </QuotationErrorBoundary>
+      )}
 
+      <QuotationErrorBoundary key={`withdraw-${withdrawing?._id || 'none'}`} onClose={() => setWithdrawing(null)}>
       <Modal
         open={Boolean(withdrawing)}
         onOpenChange={(open) => !open && setWithdrawing(null)}
@@ -262,6 +269,7 @@ export default function DealerOffersPage() {
           </>
         )}
       </Modal>
+      </QuotationErrorBoundary>
     </div>
   )
 }

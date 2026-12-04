@@ -1,3 +1,4 @@
+import { isValidElement } from 'react'
 import { formatINR } from '../../../lib/utils'
 
 export const OFFER_STATUSES = ['active', 'selected', 'not_selected', 'withdrawn', 'expired']
@@ -61,6 +62,13 @@ export function groupReference(id) {
   return id ? `EG-${String(id).slice(-6).toUpperCase()}` : '—'
 }
 
+/** Manufacturer is populated as { _id, name } by the backend, but legacy rows hold a string. */
+export function vehicleBrand(vehicle) {
+  const m = vehicle?.manufacturer
+  if (!m) return ''
+  return typeof m === 'string' ? m : m.name || (m._id ? String(m._id) : '')
+}
+
 export function Section({ icon: Icon, title, action, children }) {
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
@@ -76,11 +84,26 @@ export function Section({ icon: Icon, title, action, children }) {
   )
 }
 
+/** Mongoose populates can turn a formerly-string field into an object. Never let that reach React as a child. */
+export function safeDisplay(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  if (isValidElement(value) || typeof value === 'string' || typeof value === 'number') return value
+  if (Array.isArray(value)) return value.map(safeDisplay).join(', ')
+  if (typeof value === 'object') {
+    if (value.name) return value.name
+    if (value.label) return value.label
+    if (value.title) return value.title
+    if (value._id) return String(value._id)
+    return '—'
+  }
+  return String(value)
+}
+
 export function Field({ label, value, className, children }) {
   return (
     <div className={className}>
       <p className="text-[10px] font-bold uppercase tracking-wide text-muted">{label}</p>
-      {children || <p className="mt-0.5 break-words text-xs font-semibold text-ink">{value === 0 || value === '0' ? '0' : value || '—'}</p>}
+      {children || <p className="mt-0.5 break-words text-xs font-semibold text-ink">{safeDisplay(value)}</p>}
     </div>
   )
 }

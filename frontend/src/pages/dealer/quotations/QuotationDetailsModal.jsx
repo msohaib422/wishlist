@@ -14,7 +14,7 @@ import { ErrorState, LoadingState } from '../../../components/ui/States'
 import { formatDate, formatDateTime } from '../../../lib/utils'
 import {
   STATUS_INFO, Section, Field, FieldGrid, BreakdownRow, currentVersion,
-  revisionRule, withdrawalRule, quotationMoneyExact, groupReference,
+  revisionRule, withdrawalRule, quotationMoneyExact, groupReference, vehicleBrand, safeDisplay,
 } from './shared'
 
 const AVAILABILITY_LABELS = {
@@ -35,10 +35,12 @@ export default function QuotationDetailsModal({ quotation, initialTab = 'overvie
     enabled: Boolean(quotation?._id),
   })
 
-  const offer = data?.data?.offer || null
-  const revisions = data?.data?.revisions || []
-  const group = offer?.group || {}
-  const v = group.vehicle || {}
+  const payload = data?.data
+  const offer = payload?.offer && typeof payload.offer === 'object' ? payload.offer : null
+  const revisions = Array.isArray(payload?.revisions) ? payload.revisions : []
+  const group = offer?.group && typeof offer.group === 'object' ? offer.group : {}
+  const v = group.vehicle && typeof group.vehicle === 'object' ? group.vehicle : {}
+  const brand = payload?.brand || vehicleBrand(v)
   const currency = offer?.currency || 'PKR'
   const status = STATUS_INFO[offer?.status]
   const current = currentVersion(offer)
@@ -65,7 +67,7 @@ export default function QuotationDetailsModal({ quotation, initialTab = 'overvie
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-ink to-ink-soft p-4 text-white">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-accent">{groupReference(group._id)} · {quotation.reference}</p>
-              <h3 className="mt-1 text-lg font-extrabold">{v.manufacturer} {v.model} {v.variant ? `· ${v.variant}` : ''}</h3>
+              <h3 className="mt-1 text-lg font-extrabold">{brand} {v.model} {v.variant ? `· ${v.variant}` : ''}</h3>
               <p className="mt-0.5 text-xs text-white/70">{group.title || 'Group no longer available'}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -92,7 +94,7 @@ export default function QuotationDetailsModal({ quotation, initialTab = 'overvie
                   <Field label="Group name" value={group.title} className="col-span-2" />
                   <Field label="Group reference" value={groupReference(group._id)} />
                   <Field label="Group status" value={<StatusBadge status={group.status} />} />
-                  <Field label="Brand" value={v.manufacturer} />
+                  <Field label="Brand" value={brand} />
                   <Field label="Model" value={v.model} />
                   <Field label="Year" value={v.year} />
                   <Field label="Variant" value={v.variant || 'Not specified'} />
@@ -116,7 +118,7 @@ export default function QuotationDetailsModal({ quotation, initialTab = 'overvie
                   <Field label="Valid until" value={formatDate(offer.expiresAt)} />
                 </FieldGrid>
                 {offer.message && <div className="mt-3 rounded-xl bg-canvas/70 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Dealer notes</p><p className="mt-1 text-xs leading-relaxed text-ink-soft">{offer.message}</p></div>}
-                {offer.extras?.length > 0 && <div className="mt-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Included extras</p><div className="mt-1.5 flex flex-wrap gap-1.5">{offer.extras.map((x) => <span key={x} className="rounded-md bg-canvas px-2 py-1 text-[10px] text-ink-soft">{x}</span>)}</div></div>}
+                {Array.isArray(offer.extras) && offer.extras.length > 0 && <div className="mt-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Included extras</p><div className="mt-1.5 flex flex-wrap gap-1.5">{offer.extras.map((x) => <span key={x} className="rounded-md bg-canvas px-2 py-1 text-[10px] text-ink-soft">{safeDisplay(x)}</span>)}</div></div>}
                 {offer.termsAndConditions && <div className="mt-3 rounded-xl bg-canvas/70 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Terms & conditions</p><p className="mt-1 text-xs leading-relaxed text-ink-soft">{offer.termsAndConditions}</p></div>}
                 <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted"><FileText className="h-3.5 w-3.5" /> Supporting documents are not part of the existing quotation workflow.</p>
               </Section>

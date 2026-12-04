@@ -138,7 +138,11 @@ const getOffer = asyncHandler(async (req, res) => {
     throw ApiError.forbidden('This quotation does not belong to your dealership');
   }
   const revisions = await OfferRevision.find({ offer: offer._id }).sort({ revisionNumber: 1 }).lean();
-  return ok(res, { offer, revisions });
+  // Stable, explicitly serialised brand for dealer-facing detail views: the
+  // populated manufacturer may be an object while older records hold a string.
+  const brand = offer.group?.vehicle?.manufacturer?.name
+    || (typeof offer.group?.vehicle?.manufacturer === 'string' ? offer.group.vehicle.manufacturer : '');
+  return ok(res, { offer, revisions, brand });
 });
 
 const revise = asyncHandler(async (req, res) => {
