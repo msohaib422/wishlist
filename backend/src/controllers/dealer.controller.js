@@ -123,7 +123,7 @@ const getPublic = asyncHandler(async (req, res) => {
 const myAnalytics = asyncHandler(async (req, res) => {
   const dealer = await Dealer.findOne({ user: req.user._id });
   if (!dealer) throw ApiError.notFound('Dealer profile not found');
-  return ok(res, { analytics: await dealerOverview(dealer._id) });
+  return ok(res, { analytics: await dealerOverview(dealer._id, req.query || {}) });
 });
 
 const myReceivedReviews = asyncHandler(async (req, res) => {
