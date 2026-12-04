@@ -30,6 +30,7 @@ import VerificationPage from './pages/dealer/VerificationPage'
 import DealerSettingsPage from './pages/dealer/DealerSettingsPage'
 import EligibleGroupsPage from './pages/dealer/EligibleGroupsPage'
 import DealerOffersPage from './pages/dealer/DealerOffersPage'
+import QuotationErrorBoundary from './pages/dealer/quotations/QuotationErrorBoundary'
 import DealerDealsPage from './pages/dealer/DealerDealsPage'
 import DealerPurchasesPage from './pages/dealer/DealerPurchasesPage'
 import DealerBillingPage from './pages/dealer/DealerBillingPage'
@@ -99,7 +100,7 @@ export default function App() {
         <Route path="/dealer/verification" element={<RequireAuth role="dealer"><VerificationPage /></RequireAuth>} />
         <Route path="/dealer/settings" element={<RequireAuth role="dealer"><DealerSettingsPage /></RequireAuth>} />
         <Route path="/dealer/groups" element={<RequireAuth role="dealer"><EligibleGroupsPage /></RequireAuth>} />
-        <Route path="/dealer/offers" element={<RequireAuth role="dealer"><DealerOffersPage /></RequireAuth>} />
+        <Route path="/dealer/offers" element={<RequireAuth role="dealer"><QuotationErrorBoundary><DealerOffersPage /></QuotationErrorBoundary></RequireAuth>} />
         <Route path="/dealer/deals" element={<RequireAuth role="dealer"><DealerDealsPage /></RequireAuth>} />
         <Route path="/dealer/purchases" element={<RequireAuth role="dealer"><DealerPurchasesPage /></RequireAuth>} />
         <Route path="/dealer/billing" element={<RequireAuth role="dealer"><DealerBillingPage /></RequireAuth>} />
