@@ -27,6 +27,7 @@ import NotificationsPage from './pages/NotificationsPage'
 
 import DealerDashboard from './pages/dealer/DealerDashboard'
 import VerificationPage from './pages/dealer/VerificationPage'
+import DealerProfilePage from './pages/dealer/DealerProfilePage'
 import DealerSettingsPage from './pages/dealer/DealerSettingsPage'
 import EligibleGroupsPage from './pages/dealer/EligibleGroupsPage'
 import DealerOffersPage from './pages/dealer/DealerOffersPage'
@@ -98,6 +99,7 @@ export default function App() {
         {/* Dealer */}
         <Route path="/dealer" element={<RequireAuth role="dealer"><DealerDashboard /></RequireAuth>} />
         <Route path="/dealer/verification" element={<RequireAuth role="dealer"><VerificationPage /></RequireAuth>} />
+        <Route path="/dealer/profile" element={<RequireAuth role="dealer"><DealerProfilePage /></RequireAuth>} />
         <Route path="/dealer/settings" element={<RequireAuth role="dealer"><DealerSettingsPage /></RequireAuth>} />
         <Route path="/dealer/groups" element={<RequireAuth role="dealer"><EligibleGroupsPage /></RequireAuth>} />
         <Route path="/dealer/offers" element={<RequireAuth role="dealer"><QuotationErrorBoundary><DealerOffersPage /></QuotationErrorBoundary></RequireAuth>} />

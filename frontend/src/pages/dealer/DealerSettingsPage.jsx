@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bell, BellRing, CheckCircle2, Clock3, CreditCard, Globe2, KeyRound, Laptop,
-  LockKeyhole, Mail, Monitor, ShieldAlert, SlidersHorizontal, Trash2, UserRound, UserX,
+  Bell, BellRing, CheckCircle2, Clock3, CreditCard, Globe2, Info, KeyRound, Laptop,
+  Landmark, LockKeyhole, Mail, Monitor, ShieldAlert, ShieldCheck, SlidersHorizontal, Trash2, UserX,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
@@ -14,7 +15,6 @@ import Button from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { cn, formatDate } from '../../lib/utils'
 import { useAuthStore } from '../../store/authStore'
-import ProfileInformationCard from '../../components/ProfileInformationCard'
 
 const NOTIFICATION_GROUPS = [
   { id: 'groups', label: 'Groups & invitations', description: 'New group invitations, group status and voting updates', icon: BellRing },
@@ -26,7 +26,6 @@ const NOTIFICATION_GROUPS = [
 ]
 
 const SECTIONS = [
-  { id: 'profile', label: 'Profile management', icon: UserRound, description: 'Personal details and picture' },
   { id: 'security', label: 'Security & privacy', icon: KeyRound, description: 'Password and active sessions' },
   { id: 'notifications', label: 'Notification preferences', icon: Bell, description: 'Channels and categories' },
   { id: 'platform', label: 'Platform preferences', icon: SlidersHorizontal, description: 'Timezone and display' },
@@ -95,7 +94,7 @@ function Toggle({ checked, onChange, label, disabled }) {
 export default function DealerSettingsPage() {
   const queryClient = useQueryClient()
   const setToken = useAuthStore((s) => s.setToken)
-  const [active, setActive] = useState('profile')
+  const [active, setActive] = useState('platform')
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
   const [notifications, setNotifications] = useState(DEFAULT_NOTIFICATIONS)
   const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES)
@@ -110,6 +109,13 @@ export default function DealerSettingsPage() {
   const settings = data?.data?.settings
   const accountRequest = data?.data?.accountRequest
 
+  // Relocated from Verification: dealer advance-payment configuration. This
+  // uses its own form instance so it does not interfere with other settings.
+  const { data: advanceData } = useQuery({ queryKey: ['dealer', 'advance-settings'], queryFn: () => api.get('/dealers/advance-settings') })
+  const advance = advanceData?.data?.config
+  const { register: registerAdvance, handleSubmit: handleAdvanceSubmit, reset: resetAdvance, watch: watchAdvance } = useForm()
+  const advanceEnabled = watchAdvance('enabled')
+
   useEffect(() => {
     if (!settings) return
     const nextNotifications = { ...DEFAULT_NOTIFICATIONS }
@@ -119,6 +125,20 @@ export default function DealerSettingsPage() {
     setNotifications(nextNotifications)
     setPreferences({ ...DEFAULT_PREFERENCES, ...(settings.preferences || {}) })
   }, [settings])
+
+  useEffect(() => {
+    if (advance) {
+      resetAdvance({
+        enabled: advance.enabled,
+        percent: advance.percent === null ? '' : advance.percent,
+        bankName: advance.bank?.bankName || '',
+        accountHolderName: advance.bank?.accountHolderName || '',
+        accountNumber: advance.bank?.accountNumber || '',
+        iban: advance.bank?.iban || '',
+        paymentInstructions: advance.bank?.paymentInstructions || '',
+      })
+    }
+  }, [advance, resetAdvance])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['dealer', 'settings'] })
 
@@ -146,6 +166,23 @@ export default function DealerSettingsPage() {
     mutationFn: (payload) => api.patch('/dealers/settings', payload),
     onSuccess: () => { toast.success('Preferences saved'); refresh() },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not save preferences'),
+  })
+
+  const saveAdvance = useMutation({
+    mutationFn: (values) => api.patch('/dealers/advance-settings', {
+      enabled: Boolean(values.enabled),
+      percent: values.percent === '' || values.percent === undefined || values.percent === null ? null : Number(values.percent),
+      bankName: values.bankName || '',
+      accountHolderName: values.accountHolderName || '',
+      accountNumber: values.accountNumber || '',
+      iban: values.iban || '',
+      paymentInstructions: values.paymentInstructions || '',
+    }),
+    onSuccess: () => {
+      toast.success('Advance payment settings saved')
+      queryClient.invalidateQueries({ queryKey: ['dealer', 'advance-settings'] })
+    },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not save advance settings'),
   })
 
   const requestAction = useMutation({
@@ -181,7 +218,7 @@ export default function DealerSettingsPage() {
       <PageHeader
         eyebrow="Dealer workspace / Preferences"
         title="Settings"
-        description="Manage your profile, security, notification delivery and display preferences. Password controls live only in Security & Privacy."
+        description="Manage your security, notification delivery and display preferences. Password controls live only in Security & Privacy."
         actions={
           <div className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[11px] font-semibold text-muted">
             <span className="grid h-5 w-5 place-items-center rounded-full bg-accent/15 text-[10px] text-accent-dark">{SECTIONS.length}</span>
@@ -230,24 +267,9 @@ export default function DealerSettingsPage() {
               )
             })}
           </nav>
-          <p className="mt-3 border-t border-line px-1.5 pt-3 text-[10px] leading-relaxed text-muted">
-            Profile details are managed here — there is no separate dealer Profile page.
-          </p>
         </Card>
 
         <div className="min-w-0 space-y-6">
-          {active === 'profile' && (
-            <>
-              <SettingsSectionHeading
-                eyebrow="Account details"
-                title="Profile management"
-                description="Update the personal details shown on your account. Email changes follow existing account verification rules and are read-only here."
-                icon={UserRound}
-              />
-              <ProfileInformationCard title="Profile information" subtitle="Full name, picture and contact details" />
-            </>
-          )}
-
           {active === 'security' && (
             <div className="space-y-6">
               <SettingsSectionHeading
@@ -398,6 +420,56 @@ export default function DealerSettingsPage() {
                   <Button variant="accent" loading={saveSettings.isPending} onClick={() => saveSettings.mutate({ preferences })}>Save preferences</Button>
                   <Button variant="ghost" onClick={() => setPreferences({ ...DEFAULT_PREFERENCES, ...(settings?.preferences || {}) })}>Cancel</Button>
                 </SettingsActions>
+              </CardBody>
+            </Card>
+
+            {/* Relocated from Verification: dealer advance-payment configuration. */}
+            <Card>
+              <CardHeader title="Advance payment settings" subtitle="Configure the advance invoice issued to each buyer" action={<Landmark className="h-4 w-4 text-muted" />} />
+              <CardBody>
+                <div className="mb-5 space-y-2">
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas/50 p-3">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#c8a24a]" {...registerAdvance('enabled')} />
+                    <span className="min-w-0">
+                      <span className="block text-xs font-bold text-ink">Enable advance payments</span>
+                      <span className="mt-0.5 block text-[11px] text-muted">Allow this dealership to issue advance payment invoices. Bank details are required.</span>
+                    </span>
+                  </label>
+                  <div className="flex flex-wrap items-start gap-2 rounded-xl border border-line p-3 text-[11px] leading-relaxed text-muted">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                    <span>
+                      Platform default: <b className="text-ink">{advance?.admin?.defaultPercent ?? '—'}%</b> · Maximum allowed:{' '}
+                      <b className="text-ink">{advance?.admin?.maxPercent ?? '—'}%</b>. Leave the percentage blank to use the platform default.
+                    </span>
+                  </div>
+                  {advance && !advance.admin?.featureEnabled && (
+                    <div className="flex items-start gap-2 rounded-xl border border-warning/20 bg-warning/5 p-3 text-[11px] font-medium text-warning">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                      Advance payments are currently disabled by the administrator. You can save your details, but invoices cannot be generated until the feature is enabled.
+                    </div>
+                  )}
+                </div>
+
+                <form onSubmit={handleAdvanceSubmit((v) => saveAdvance.mutate(v))} className="grid gap-4 sm:grid-cols-2">
+                  <Input label="Advance percentage (%)" type="number" min="0.01" max={advance?.admin?.maxPercent || 100} step="0.5" {...registerAdvance('percent')} placeholder={`Default ${advance?.admin?.defaultPercent ?? 2}%`} hint="Must not exceed the admin limit" />
+                  <div className="sm:col-span-2">
+                    <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">Bank / payment details</p>
+                    <p className="text-[11px] text-muted">These details are private and are copied onto each invoice snapshot.</p>
+                  </div>
+                  <Input label="Bank name" {...registerAdvance('bankName')} placeholder="e.g. HBL" />
+                  <Input label="Account holder name" {...registerAdvance('accountHolderName')} placeholder="e.g. City Motors" />
+                  <Input label="Account number" {...registerAdvance('accountNumber')} placeholder="e.g. 0123456789" />
+                  <Input label="IBAN (optional)" {...registerAdvance('iban')} placeholder="e.g. PK36 HBLB 0000 0000 0000 0000" />
+                  <div className="sm:col-span-2">
+                    <Textarea label="Payment instructions (optional)" rows={2} {...registerAdvance('paymentInstructions')} placeholder="e.g. Transfer via bank transfer and quote the invoice number as reference" />
+                  </div>
+                  <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                    <p className="text-[11px] text-muted">
+                      {advanceEnabled ? 'Bank name, holder and account number are required.' : 'Enable the feature to issue invoices.'}
+                    </p>
+                    <Button type="submit" variant="accent" loading={saveAdvance.isPending}>Save advance settings</Button>
+                  </div>
+                </form>
               </CardBody>
             </Card>
             </div>
