@@ -42,12 +42,12 @@ router.post('/offers/:id/flag', validate(idParam, 'params'), validate(adminFlagS
 router.post('/offers/:id/flag/resolve', validate(idParam, 'params'), validate(adminFlagResolveSchema), ctrlQuotation.resolveFlag);
 router.post('/offers/:id/withdraw', validate(idParam, 'params'), validate(adminOfferWithdrawSchema), ctrlQuotation.withdraw);
 
-/* Finance: purchases */
+/* Finance: purchases (read-only for admin) */
 router.get('/purchases', validate(adminPurchaseQuerySchema, 'query'), ctrlPurchase.adminList);
 router.get('/purchases/overview', ctrlPurchase.adminOverview);
-router.get('/purchases/eligible', ctrlPurchase.adminEligible);
-router.post('/purchases/initiate', validate(adminPurchaseInitiateSchema), ctrlPurchase.adminInitiate);
-router.post('/purchases/:id/invoice/adjustment', validate(idParam, 'params'), validate(purchaseAdjustmentSchema), ctrlPurchase.addAdjustment);
+router.get('/purchases/eligible', ctrlPurchase.readOnlyAdminPurchase, ctrlPurchase.adminEligible);
+router.post('/purchases/initiate', ctrlPurchase.readOnlyAdminPurchase, validate(adminPurchaseInitiateSchema), ctrlPurchase.adminInitiate);
+router.post('/purchases/:id/invoice/adjustment', ctrlPurchase.readOnlyAdminPurchase, validate(idParam, 'params'), validate(purchaseAdjustmentSchema), ctrlPurchase.addAdjustment);
 
 /* Notifications: admin-only access to the signed-in administrator's own inbox */
 router.get('/notifications', ctrlNotification.list);

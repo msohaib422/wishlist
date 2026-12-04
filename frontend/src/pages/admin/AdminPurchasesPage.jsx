@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Search, X, ReceiptText, ArrowUpDown, Download, FileCheck2, Clock3, CheckCircle2, Ban } from 'lucide-react'
-import { toast } from 'sonner'
+import { useQuery } from '@tanstack/react-query'
+import { Search, X, ReceiptText, ArrowUpDown, Clock3, CheckCircle2, Ban } from 'lucide-react'
 import api from '../../lib/api'
 import { PageHeader, Pagination } from '../../components/ui/Misc'
 import { Select, Input } from '../../components/ui/Input'
@@ -10,15 +9,14 @@ import Button from '../../components/ui/Button'
 import { formatDate, formatDateTime } from '../../lib/utils'
 import { PurchaseStatus, Money, STATUS_OPTIONS } from './purchases/shared'
 import PurchaseDetailsModal from './purchases/PurchaseDetailsModal'
-import InitiatePurchaseModal from './purchases/InitiatePurchaseModal'
 
 const PAGE_SIZE = 10
 
 const METRICS = [
   { key: 'total', label: 'Total purchases', icon: ReceiptText },
-  { key: 'initiated', label: 'Initiated', icon: FileCheck2, status: 'initiated' },
+  { key: 'initiated', label: 'Initiated', icon: Clock3, status: 'initiated' },
   { key: 'pending_dealer_confirmation', label: 'Awaiting dealer', icon: Clock3, status: 'pending_dealer_confirmation' },
-  { key: 'evidence_submitted', label: 'Awaiting verification', icon: Clock3, status: 'evidence_submitted', combine: ['under_verification'] },
+  { key: 'evidence_submitted', label: 'In review', icon: Clock3, status: 'evidence_submitted', combine: ['under_verification'] },
   { key: 'verified', label: 'Verified', icon: CheckCircle2, status: 'verified' },
   { key: 'cancelled', label: 'Cancelled', icon: Ban, status: 'cancelled' },
 ]
@@ -32,32 +30,7 @@ const DISTRIBUTION = [
   { key: 'cancelled', label: 'Cancelled', color: 'bg-rose-400' },
 ]
 
-function MetricButton({ label, value, icon: Icon, active, onClick }) {
-  return (
-    <button type="button" onClick={onClick} className={`group relative border border-line bg-surface px-4 py-3 text-left transition hover:border-accent/40 hover:bg-canvas/70 ${active ? 'border-accent/50 bg-canvas/70 shadow-[inset_0_2px_0_0_#c8a24a]' : ''}`}>
-      <span className="absolute inset-x-0 top-0 h-0.5 bg-accent opacity-0 transition group-hover:opacity-100" />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-muted">{label}</span>
-        <Icon className="h-3.5 w-3.5 text-muted" />
-      </div>
-      <p className="mt-1 font-mono text-xl font-bold tabular-nums text-ink">{value ?? 0}</p>
-    </button>
-  )
-}
-
-async function downloadInvoice(id, name) {
-  const blob = await api.get(`/purchases/${id}/invoice/pdf`, { responseType: 'blob' })
-  const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${name || 'invoice'}.pdf`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
-
-function Row({ purchase: p, onView, onDownload }) {
+function Row({ purchase: p, onView }) {
   const vehicle = p.vehicle || p.group?.vehicle || {}
   return (
     <>
@@ -78,15 +51,11 @@ function Row({ purchase: p, onView, onDownload }) {
         <td className="px-4 py-3 text-right"><Money value={p.totalAmount} currency={p.agreedTerms?.currency} className="text-xs font-bold text-ink" /></td>
         <td className="px-4 py-3 text-[11px] text-ink-soft"><span className="block">{p.quotationSnapshot?.estimatedDeliveryTimeframe || `${p.quotationSnapshot?.deliveryDays ?? p.deliveryDays ?? '—'} days`}</span></td>
         <td className="px-4 py-3"><PurchaseStatus status={p.status} /></td>
-        <td className="px-4 py-3">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-soft"><FileCheck2 className="h-3.5 w-3.5" />{p.evidence?.length || 0}</span>
-        </td>
         <td className="px-4 py-3 text-[11px] text-muted">{formatDate(p.createdAt)}</td>
         <td className="px-4 py-3 text-[11px] text-muted">{formatDateTime(p.updatedAt)}</td>
         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
           <div className="flex justify-end gap-1">
-            <button type="button" onClick={() => onView(p)} className="rounded-lg border border-line bg-surface px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-ink transition hover:bg-canvas">Review</button>
-            {p.invoice && <button type="button" onClick={() => onDownload(p)} title="Download dealer invoice" className="rounded-lg border border-line bg-surface p-1.5 text-muted transition hover:bg-canvas hover:text-ink"><Download className="h-3.5 w-3.5" /></button>}
+            <button type="button" onClick={() => onView(p)} className="rounded-lg border border-line bg-surface px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-ink transition hover:bg-canvas">View</button>
           </div>
         </td>
       </tr>
@@ -95,13 +64,10 @@ function Row({ purchase: p, onView, onDownload }) {
 }
 
 export default function AdminPurchasesPage() {
-  const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState({ status: '', from: '', to: '', sort: 'createdAt', order: 'desc' })
   const [viewing, setViewing] = useState(null)
-  const [viewTab, setViewTab] = useState('overview')
-  const [initiating, setInitiating] = useState(false)
 
   useEffect(() => { setPage(1) }, [search, filters])
 
@@ -127,11 +93,7 @@ export default function AdminPurchasesPage() {
 
   const setFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value }))
   const clearAll = () => { setFilters({ status: '', from: '', to: '', sort: 'createdAt', order: 'desc' }); setSearch(''); setPage(1) }
-  const openView = (p, tab = 'overview') => { setViewTab(tab); setViewing(p._id) }
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ['admin-purchases'] })
-    queryClient.invalidateQueries({ queryKey: ['admin-purchase-overview'] })
-  }
+  const openView = (p) => { setViewing(p._id) }
 
   const awaiting = (overview.evidence_submitted || 0) + (overview.under_verification || 0)
 
@@ -139,9 +101,8 @@ export default function AdminPurchasesPage() {
     <div className="purchases-light max-w-full">
       <PageHeader
         eyebrow="Finance · Dealership operations"
-        title="Purchase verification"
-        description="A complete financial record of group purchases — dealer confirmation, transaction evidence, verification and immutable dealer invoices."
-        actions={<Button variant="accent" size="sm" onClick={() => setInitiating(true)}><Plus className="h-4 w-4" /> Initiate purchase</Button>}
+        title="Purchases"
+        description="Read-only overview of group purchases — monitor purchase statuses, agreed pricing, parties, and recorded activity."
       />
 
       {/* financial overview — a single instrument panel, not a grid of generic cards */}
@@ -199,20 +160,20 @@ export default function AdminPurchasesPage() {
       {meta && !isLoading && <p className="mb-3 text-xs text-muted"><span className="font-semibold text-ink">{meta.total}</span> purchase{meta.total === 1 ? '' : 's'}{isFetching ? ' · updating…' : ''}</p>}
 
       {isError ? <ErrorState message="Could not load purchases." onRetry={refetch} /> : isLoading ? <div className="rounded-2xl border border-line bg-surface p-4"><SkeletonTable rows={8} /></div> : purchases.length === 0 ? (
-        <EmptyState title={activeFilters ? 'No purchases match your filters' : 'No purchases recorded'} description={activeFilters ? 'Try a different search or date range.' : 'Purchases created from selected quotations will appear here.'} action={activeFilters ? <Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button> : <Button size="sm" onClick={() => setInitiating(true)}><Plus className="h-4 w-4" /> Initiate purchase</Button>} />
+        <EmptyState title={activeFilters ? 'No purchases match your filters' : 'No purchases recorded'} description={activeFilters ? 'Try a different search or date range.' : 'Purchases created from selected quotations will appear here.'} action={activeFilters ? <Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button> : undefined} />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[980px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-line bg-canvas/60 text-[10px] font-bold uppercase tracking-wider text-muted">
                   <th className="px-4 py-3">Purchase ID</th><th className="px-4 py-3">Group</th><th className="px-4 py-3">Dealer</th><th className="px-4 py-3">Quotation</th>
-                  <th className="px-4 py-3 text-right">Final price</th><th className="px-4 py-3">Delivery</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Evidence</th>
+                  <th className="px-4 py-3 text-right">Final price</th><th className="px-4 py-3">Delivery</th><th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Initiated</th><th className="px-4 py-3">Last updated</th><th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {purchases.map((p) => <Row key={p._id} purchase={p} onView={(x) => openView(x)} onDownload={(x) => downloadInvoice(x._id, x.invoice?.invoiceNumber).catch((e) => toast.error(e.response?.data?.message || 'Download failed'))} />)}
+                {purchases.map((p) => <Row key={p._id} purchase={p} onView={openView} />)}
               </tbody>
             </table>
           </div>
@@ -220,10 +181,9 @@ export default function AdminPurchasesPage() {
         </div>
       )}
 
-      <p className="mt-4 text-[11px] text-muted">Financial integrity: every status change is audited, evidence is never deleted, and each verified purchase issues exactly one immutable dealer invoice with append-only credit notes.</p>
+      <p className="mt-4 text-[11px] text-muted">Read-only overview: purchase records, snapshotted quotation terms, and lifecycle events are preserved in the audit log.</p>
 
-      <PurchaseDetailsModal open={Boolean(viewing)} onOpenChange={(v) => !v && setViewing(null)} purchaseId={viewing} initialTab={viewTab} onDone={refresh} />
-      <InitiatePurchaseModal open={initiating} onOpenChange={setInitiating} onDone={refresh} />
+      <PurchaseDetailsModal open={Boolean(viewing)} onOpenChange={(v) => !v && setViewing(null)} purchaseId={viewing} />
     </div>
   )
 }
