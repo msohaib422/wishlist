@@ -93,6 +93,16 @@ const restrictUnverifiedDealer = asyncHandler(async (req, _res, next) => {
   next();
 });
 
+/**
+ * Attach the dealer profile for read-only dealer views without requiring
+ * verification. Submission endpoints must still use requireVerifiedDealer.
+ */
+const attachDealer = asyncHandler(async (req, _res, next) => {
+  if (!req.user || req.user.role !== 'dealer') throw ApiError.forbidden('Only dealerships can perform this action');
+  req.dealer = await Dealer.findOne({ user: req.user._id }) || null;
+  next();
+});
+
 module.exports = {
-  protect, optionalAuth, authorize, requireVerifiedDealer, restrictUnverifiedDealer, extractToken,
+  protect, optionalAuth, authorize, requireVerifiedDealer, restrictUnverifiedDealer, attachDealer, extractToken,
 };

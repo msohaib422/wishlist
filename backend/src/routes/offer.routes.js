@@ -1,10 +1,24 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/offer.controller');
-const { protect, requireVerifiedDealer } = require('../middleware/auth');
+const { protect, requireVerifiedDealer, attachDealer, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { idParam, groupIdParam, offerCreateSchema, offerReviseSchema, offerQuerySchema } = require('../utils/validators');
+const {
+  idParam, groupIdParam, offerCreateSchema, offerReviseSchema, offerQuerySchema, eligibleQuerySchema,
+} = require('../utils/validators');
 
-router.get('/eligible', protect, requireVerifiedDealer, ctrl.eligibleGroups);
+/* ---- dealer opportunity marketplace (Eligible Groups) ---- */
+// Verified dealers get the full opportunity marketplace + dashboard metrics.
+router.get('/eligible', protect, requireVerifiedDealer, validate(eligibleQuerySchema, 'query'), ctrl.eligibleGroups);
+// Unverified dealers may browse read-only information, but never submit.
+router.get('/eligible/preview', protect, attachDealer, validate(eligibleQuerySchema, 'query'), ctrl.eligiblePreview);
+router.get('/eligible/:groupId', protect, attachDealer, validate(groupIdParam, 'params'), ctrl.eligibleGroupDetail);
+
+// Saved opportunities persist per dealership and survive refreshes.
+router.get('/saved', protect, authorize('dealer'), attachDealer, ctrl.savedGroups);
+router.post('/saved/:groupId', protect, authorize('dealer'), attachDealer, validate(groupIdParam, 'params'), ctrl.saveGroup);
+router.delete('/saved/:groupId', protect, authorize('dealer'), attachDealer, validate(groupIdParam, 'params'), ctrl.unsaveGroup);
+
+/* ---- existing quotation system (reused by the marketplace) ---- */
 router.get('/mine', protect, requireVerifiedDealer, validate(offerQuerySchema, 'query'), ctrl.myOffers);
 router.get('/deals', protect, requireVerifiedDealer, ctrl.selectedDeals);
 router.get('/compare/:groupId', protect, validate(groupIdParam, 'params'), ctrl.compare);

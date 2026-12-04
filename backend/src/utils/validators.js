@@ -242,6 +242,25 @@ const offerQuerySchema = z.object({
   group: objectId.optional(),
 });
 
+/* ---------------------- dealer opportunity marketplace ---------------------- */
+const booleanQuery = z.preprocess(
+  (v) => (v === undefined || v === null || v === '' ? undefined : typeof v === 'string' ? ['true', '1', 'yes'].includes(v.toLowerCase()) : Boolean(v)),
+  z.boolean().optional()
+);
+const eligibleQuerySchema = z.object({
+  view: z.enum(['active', 'closed', 'saved']).default('active'),
+  search: z.string().trim().max(120).optional(),
+  category: z.string().trim().max(80).optional(),
+  brand: z.string().trim().max(80).optional(),
+  location: z.string().trim().max(80).optional(),
+  // The catalog has no new/used field; model year is the honest condition signal.
+  condition: z.enum(['current_year', 'older']).optional(),
+  status: z.enum(['open', 'closing_soon', 'quoted', 'new']).optional(),
+  newOnly: booleanQuery,
+  quotedOnly: booleanQuery,
+  sort: z.enum(['newest', 'oldest', 'closing_soon', 'quantity']).default('newest'),
+});
+
 const ADMIN_QUOTATION_STATUSES = ['active', 'expired', 'withdrawn', 'selected', 'not_selected'];
 const adminQuotationQuerySchema = z.object({
   ...pagination,
@@ -576,6 +595,7 @@ module.exports = {
   selectDealSchema,  offerCreateSchema,
   offerReviseSchema,
   offerQuerySchema,
+  eligibleQuerySchema,
   adminQuotationQuerySchema,
   adminFlagSchema,
   adminFlagResolveSchema,
