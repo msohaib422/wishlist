@@ -3,8 +3,8 @@ import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
-  BadgeCheck, Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, FileCheck2,
-  LockKeyhole, RotateCcw, Save, Send, ShieldCheck, Sparkles,
+  BadgeCheck, Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, FileCheck2, FileText,
+  Info, Landmark, LockKeyhole, RotateCcw, Save, Send, ShieldCheck, Sparkles, Trash2, Upload,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
@@ -14,7 +14,8 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { LoadingState } from '../../components/ui/States'
 import { Input, Select, Textarea } from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
-import { cn, formatDateTime } from '../../lib/utils'
+import { DOCUMENT_TYPES } from '../../lib/constants'
+import { cn, formatDate, formatDateTime } from '../../lib/utils'
 
 const BUSINESS_TYPES = [
   'Authorized Dealer', 'Independent Dealer', 'Dealership Group', 'Multi-brand Dealer',
@@ -149,6 +150,18 @@ export default function VerificationPage() {
   const locked = LOCKED_STATUSES.includes(status)
   const completions = verification?.completion?.completed || 0
 
+  // Billing Evidence: advance-payment configuration and document management.
+  // These use their own form instance so they do not interfere with the
+  // information-based verification stages above.
+  const [docType, setDocType] = useState('business_registration')
+  const [file, setFile] = useState(null)
+  const { data: profileData } = useQuery({ queryKey: ['dealer', 'profile'], queryFn: () => api.get('/dealers/profile/me') })
+  const dealer = profileData?.data?.dealer
+  const { data: advanceData } = useQuery({ queryKey: ['dealer', 'advance-settings'], queryFn: () => api.get('/dealers/advance-settings') })
+  const advance = advanceData?.data?.config
+  const { register: registerAdvance, handleSubmit: handleAdvanceSubmit, reset: resetAdvance, watch: watchAdvance } = useForm()
+  const advanceEnabled = watchAdvance('enabled')
+
   useEffect(() => {
     if (verification && loaded.current !== verification._id) {
       loaded.current = verification._id
@@ -157,7 +170,25 @@ export default function VerificationPage() {
     }
   }, [verification, user, status, reset])
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['dealer', 'verification'] })
+  useEffect(() => {
+    if (advance) {
+      resetAdvance({
+        enabled: advance.enabled,
+        percent: advance.percent === null ? '' : advance.percent,
+        bankName: advance.bank?.bankName || '',
+        accountHolderName: advance.bank?.accountHolderName || '',
+        accountNumber: advance.bank?.accountNumber || '',
+        iban: advance.bank?.iban || '',
+        paymentInstructions: advance.bank?.paymentInstructions || '',
+      })
+    }
+  }, [advance, resetAdvance])
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['dealer', 'verification'] })
+    queryClient.invalidateQueries({ queryKey: ['dealer', 'profile'] })
+    queryClient.invalidateQueries({ queryKey: ['dealer', 'advance-settings'] })
+  }
 
   const saveSection = useMutation({
     mutationFn: ({ section, values }) => api.patch(`/dealers/verification/sections/${section}`, { section, data: values }),
@@ -172,6 +203,32 @@ export default function VerificationPage() {
     },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not submit your application'),
   })
+
+  // Billing Evidence mutations (advance settings + documents).
+  const saveAdvance = useMutation({
+    mutationFn: (values) => api.patch('/dealers/advance-settings', {
+      enabled: Boolean(values.enabled),
+      percent: values.percent === '' || values.percent === undefined || values.percent === null ? null : Number(values.percent),
+      bankName: values.bankName || '',
+      accountHolderName: values.accountHolderName || '',
+      accountNumber: values.accountNumber || '',
+      iban: values.iban || '',
+      paymentInstructions: values.paymentInstructions || '',
+    }),
+    onSuccess: () => { toast.success('Advance payment settings saved'); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not save advance settings'),
+  })
+  const upload = useMutation({
+    mutationFn: () => {
+      const f = new FormData()
+      f.append('file', file)
+      f.append('type', docType)
+      return api.post('/dealers/documents', f, { headers: { 'Content-Type': 'multipart/form-data' } })
+    },
+    onSuccess: () => { toast.success('Document uploaded'); setFile(null); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Upload failed'),
+  })
+  const remove = useMutation({ mutationFn: (id) => api.delete(`/dealers/documents/${id}`), onSuccess: refresh })
 
   function validateSection(section, values) {
     const result = SECTION_SCHEMAS[section].safeParse(values)
@@ -267,6 +324,85 @@ export default function VerificationPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-5">
+          {/* Billing Evidence: dealer advance-payment configuration. */}
+          <Card>
+            <CardHeader title="Advance payment settings" subtitle="Configure the advance invoice issued to each buyer" action={<Landmark className="h-4 w-4 text-muted" />} />
+            <CardBody>
+              <div className="mb-5 space-y-2">
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas/50 p-3">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#c8a24a]" {...registerAdvance('enabled')} />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold text-ink">Enable advance payments</span>
+                    <span className="mt-0.5 block text-[11px] text-muted">Allow this dealership to issue advance payment invoices. Bank details are required.</span>
+                  </span>
+                </label>
+                <div className="flex flex-wrap items-start gap-2 rounded-xl border border-line p-3 text-[11px] leading-relaxed text-muted">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                  <span>
+                    Platform default: <b className="text-ink">{advance?.admin?.defaultPercent ?? '—'}%</b> · Maximum allowed:{' '}
+                    <b className="text-ink">{advance?.admin?.maxPercent ?? '—'}%</b>. Leave the percentage blank to use the platform default.
+                  </span>
+                </div>
+                {advance && !advance.admin?.featureEnabled && (
+                  <div className="flex items-start gap-2 rounded-xl border border-warning/20 bg-warning/5 p-3 text-[11px] font-medium text-warning">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                    Advance payments are currently disabled by the administrator. You can save your details, but invoices cannot be generated until the feature is enabled.
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleAdvanceSubmit((v) => saveAdvance.mutate(v))} className="grid gap-4 sm:grid-cols-2">
+                <Input label="Advance percentage (%)" type="number" min="0.01" max={advance?.admin?.maxPercent || 100} step="0.5" {...registerAdvance('percent')} placeholder={`Default ${advance?.admin?.defaultPercent ?? 2}%`} hint="Must not exceed the admin limit" />
+                <div className="sm:col-span-2">
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">Bank / payment details</p>
+                  <p className="text-[11px] text-muted">These details are private and are copied onto each invoice snapshot.</p>
+                </div>
+                <Input label="Bank name" {...registerAdvance('bankName')} placeholder="e.g. HBL" />
+                <Input label="Account holder name" {...registerAdvance('accountHolderName')} placeholder="e.g. City Motors" />
+                <Input label="Account number" {...registerAdvance('accountNumber')} placeholder="e.g. 0123456789" />
+                <Input label="IBAN (optional)" {...registerAdvance('iban')} placeholder="e.g. PK36 HBLB 0000 0000 0000 0000" />
+                <div className="sm:col-span-2">
+                  <Textarea label="Payment instructions (optional)" rows={2} {...registerAdvance('paymentInstructions')} placeholder="e.g. Transfer via bank transfer and quote the invoice number as reference" />
+                </div>
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                  <p className="text-[11px] text-muted">
+                    {advanceEnabled ? 'Bank name, holder and account number are required.' : 'Enable the feature to issue invoices.'}
+                  </p>
+                  <Button type="submit" variant="accent" loading={saveAdvance.isPending}>Save advance settings</Button>
+                </div>
+              </form>
+            </CardBody>
+          </Card>
+
+          {/* Billing Evidence: dealer document upload / listing (legacy document endpoints). */}
+          <Card>
+            <CardHeader title="Verification documents" subtitle="Upload registration, GST, license or showroom proof" />
+            <CardBody>
+              <div className="rounded-2xl border border-dashed border-line bg-canvas/60 p-5 text-center">
+                <Upload className="mx-auto h-6 w-6 text-muted" />
+                <div className="mx-auto mt-3 max-w-xs text-left">
+                  <select className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-xs" value={docType} onChange={(e) => setDocType(e.target.value)}>
+                    {DOCUMENT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  <input type="file" accept="image/*,.pdf" className="mt-3 block w-full text-xs" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                </div>
+                {file && <p className="mt-2 text-xs font-semibold text-accent-dark">{file.name}</p>}
+                <Button className="mt-3" disabled={!file} loading={upload.isPending} onClick={() => upload.mutate()}>Upload document</Button>
+              </div>
+              <div className="mt-4 space-y-2">
+                {(dealer?.documents || []).map((d) => (
+                  <div key={d._id} className="flex items-center gap-3 rounded-xl border border-line p-3">
+                    <FileText className="h-5 w-5 text-muted" />
+                    <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold capitalize text-ink">{d.type.replace(/_/g, ' ')}</p><p className="text-[10px] text-muted">{d.originalName} · {formatDate(d.uploadedAt)}</p></div>
+                    <a href={d.url} target="_blank" rel="noreferrer" className="text-[11px] font-semibold text-accent-dark hover:underline">View</a>
+                    <button onClick={() => remove.mutate(d._id)} className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-danger"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                ))}
+                {!dealer?.documents?.length && <p className="text-xs text-muted">No documents uploaded yet.</p>}
+              </div>
+            </CardBody>
+          </Card>
+
           <Card className="overflow-hidden">
             <div className="border-b border-line px-5 py-4">
               <div className="flex flex-wrap items-center justify-between gap-3">

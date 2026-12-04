@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Settings2, ShieldCheck } from 'lucide-react'
+import { Settings2, ShieldCheck, Landmark, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader } from '../../components/ui/Misc'
@@ -21,6 +21,8 @@ const FIELDS = [
   { key: 'maxJoinDays', label: 'Maximum joining period (days)', hint: 'Longest permitted joining deadline.', min: 1, max: 90 },
 ]
 
+const BOOLEAN_KEYS = ['advancePaymentEnabled']
+
 export default function AdminSettingsPage() {
   const queryClient = useQueryClient()
   const { data, isLoading } = useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api.get('/admin/settings') })
@@ -28,7 +30,12 @@ export default function AdminSettingsPage() {
   useEffect(() => { if (data?.data?.settings) reset(data.data.settings) }, [data, reset])
 
   const save = useMutation({
-    mutationFn: (values) => api.put('/admin/settings', { settings: Object.entries(values).map(([key, value]) => ({ key, value: Number(value) })) }),
+    mutationFn: (values) => api.put('/admin/settings', {
+      settings: Object.entries(values).map(([key, value]) => ({
+        key,
+        value: BOOLEAN_KEYS.includes(key) ? value === true || value === 'true' || value === 'on' : Number(value),
+      })),
+    }),
     onSuccess: () => { toast.success('Platform settings updated'); queryClient.invalidateQueries() },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not save settings'),
   })
@@ -50,6 +57,35 @@ export default function AdminSettingsPage() {
             <div className="sm:col-span-2 flex items-center justify-between gap-4 border-t border-line pt-5">
               <p className="inline-flex items-center gap-2 text-[11px] text-muted"><ShieldCheck className="h-4 w-4 text-success" /> All changes are written to the audit trail.</p>
               <Button type="submit" loading={save.isPending}>Save settings</Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader title="Advance payments" subtitle="Global controls for dealer-issued advance invoices" action={<Landmark className="h-4 w-4 text-muted" />} />
+        <CardBody>
+          <form onSubmit={handleSubmit((v) => save.mutate(v))} className="space-y-5">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas/50 p-4">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#c8a24a]" {...register('advancePaymentEnabled')} />
+              <span className="min-w-0">
+                <span className="block text-xs font-bold text-ink">Enable advance payment feature</span>
+                <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">When disabled, dealers cannot generate advance invoices. Existing invoices remain viewable.</span>
+              </span>
+            </label>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <Input label="Default advance percentage (%)" type="number" min="0.01" max="100" step="0.5" {...register('advanceDefaultPercent')} placeholder="e.g. 2" />
+                <p className="mt-1 text-[11px] text-muted">Applied when a dealer has not set their own percentage.</p>
+              </div>
+              <div>
+                <Input label="Maximum dealer advance (%)" type="number" min="0.01" max="100" step="0.5" {...register('advanceMaxPercent')} placeholder="e.g. 10" />
+                <p className="mt-1 text-[11px] text-muted">Dealers cannot configure a percentage above this value.</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
+              <p className="inline-flex items-start gap-2 text-[11px] leading-relaxed text-muted"><Info className="mt-0.5 h-4 w-4 shrink-0 text-info" /> Percentage limits are enforced again on the server. Advance verification never completes a purchase.</p>
+              <Button type="submit" loading={save.isPending}>Save advance settings</Button>
             </div>
           </form>
         </CardBody>

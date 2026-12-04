@@ -8,6 +8,7 @@ const { ok, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { audit } = require('../utils/audit');
 const { getSettings, setSettings } = require('../services/settings.service');
+const { assertValidAdminSettings } = require('../services/advancePayment.service');
 const { adminOverview } = require('../services/analytics.service');
 const { runLifecycle } = require('../services/group.service');
 const { markBillStatus } = require('../services/billing.service');
@@ -140,7 +141,7 @@ const listDealers = asyncHandler(async (req, res) => {
   const page = q.page || 1;
   const limit = q.limit || 12;
   const [items, total] = await Promise.all([
-    Dealer.find(filter).populate('user', 'name email phone createdAt isActive').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Dealer.find(filter).select('-advancePayment.bank').populate('user', 'name email phone createdAt isActive').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     Dealer.countDocuments(filter),
   ]);
   return paginated(res, { items, page, limit, total });
@@ -651,6 +652,7 @@ const listOffers = asyncHandler(async (req, res) => {
 
 const getSettingsCtrl = asyncHandler(async (_req, res) => ok(res, { settings: await getSettings() }));
 const updateSettings = asyncHandler(async (req, res) => {
+  await assertValidAdminSettings(req.body.settings);
   const settings = await setSettings(req.body.settings, req.user._id);
   await audit({ actor: req.user._id, action: 'settings.update', targetType: 'System', metadata: req.body.settings, ip: req.ip });
   return ok(res, { settings }, 'Settings updated');

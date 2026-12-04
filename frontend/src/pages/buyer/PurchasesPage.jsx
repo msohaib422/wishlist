@@ -7,6 +7,7 @@ import { StatusBadge } from '../../components/ui/Badge'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States'
 import { formatINR, formatDate } from '../../lib/utils'
 import Button from '../../components/ui/Button'
+import { AdvancePaymentStatus } from '../../components/finance/AdvanceInvoiceDocument'
 
 export default function PurchasesPage() {
   const navigate = useNavigate()
@@ -22,7 +23,7 @@ export default function PurchasesPage() {
             <button key={p._id} onClick={() => navigate(`/purchases/${p._id}`)} className="flex w-full flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-5 text-left transition hover:shadow-lg">
               <span className="grid h-11 w-11 place-items-center rounded-xl bg-accent/15 text-accent-dark"><ShoppingCart className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-bold text-ink">{p.group?.title}</p><StatusBadge status={p.status} /></div>
+                <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-bold text-ink">{p.group?.title}</p><StatusBadge status={p.status} />{p.advanceInvoice && <AdvancePaymentStatus status={p.advanceInvoice.paymentStatus} />}</div>
                 <p className="mt-1 text-xs text-muted">{p.vehicle?.manufacturer?.name} {p.vehicle?.model} · {p.dealer?.businessName}</p>
                 <p className="mt-1 text-[11px] text-muted">Created {formatDate(p.createdAt)}</p>
               </div>

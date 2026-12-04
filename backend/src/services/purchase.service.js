@@ -7,6 +7,8 @@ const Dealer = require('../models/Dealer');
 const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const DealerInvoice = require('../models/DealerInvoice');
+const AdvanceInvoice = require('../models/AdvanceInvoice');
+const { generateInvoice: generateAdvanceInvoice } = require('./advancePayment.service');
 const { uploadBuffer } = require('../config/cloudinary');
 const { notify, notifyMany, notifyAdmins } = require('./notification.service');
 const { isActiveMember, checkCompletion } = require('./group.service');
@@ -25,6 +27,7 @@ const PURCHASE_POPULATE = [
   { path: 'buyer', select: 'name email phone' },
   { path: 'verifiedBy', select: 'name email' },
   { path: 'invoice' },
+  { path: 'advanceInvoice' },
 ];
 
 async function dealerUser(dealerId) {
@@ -108,6 +111,30 @@ async function writeAudit({ actor, action, purchase, note, ip, metadata = {} }) 
   });
 }
 
+/**
+ * Group advance-invoice distribution.
+ *
+ * The dealer raises the first advance invoice for the group (initially only
+ * the creator has a purchase, so only the creator receives it). From that
+ * point on, any member who initiates their own purchase gets their own advance
+ * invoice immediately — no extra verification or dealer action. Generation is
+ * delegated to the existing advance-payment service, so calculations,
+ * numbering and document details are unchanged; only the buyer/purchase the
+ * invoice belongs to differs.
+ */
+async function distributeGroupAdvanceInvoice(purchase) {
+  const groupInvoice = await AdvanceInvoice.findOne({ group: purchase.group }).select('generatedBy').lean();
+  if (!groupInvoice) return null;
+  try {
+    const invoice = await generateAdvanceInvoice({ purchase, actor: groupInvoice.generatedBy || purchase.buyer });
+    purchase.advanceInvoice = invoice._id;
+    return invoice;
+  } catch (err) {
+    // Automatic issuance must never block a valid purchase initiation.
+    return null;
+  }
+}
+
 /** Buyer (or admin on behalf of a member) initiates a purchase against the selected offer. */
 async function initiate({ group, offer, buyer, note = '', actor = null, ip = '' }) {
   if (group.isDeleted) throw ApiError.badRequest('This group is no longer active');
@@ -184,6 +211,7 @@ async function initiate({ group, offer, buyer, note = '', actor = null, ip = '' 
   if (actor) {
     await writeAudit({ actor, action: 'purchase.admin_initiated', purchase, note, ip, metadata: { toStatus: 'pending_dealer_confirmation' } });
   }
+  await distributeGroupAdvanceInvoice(purchase);
   return purchase;
 }
 

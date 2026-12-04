@@ -547,6 +547,35 @@ const settingsUpdateSchema = z.object({
     })
   ).min(1),
 });
+
+/* ------------------------- advance payments -------------------------- */
+const dealerAdvanceSettingsSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    // null means "use the platform default"; admin cap is enforced server-side.
+    percent: z.union([z.null(), z.coerce.number().min(0).max(100)]).optional(),
+    bankName: z.string().trim().max(120).optional(),
+    accountHolderName: z.string().trim().max(140).optional(),
+    accountNumber: z.string().trim().max(60).optional(),
+    iban: z.string().trim().max(80).optional(),
+    paymentInstructions: z.string().trim().max(1000).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'No settings provided' });
+
+const advanceEvidenceSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+});
+
+const advanceVerificationSchema = z
+  .object({
+    decision: z.enum(['verified', 'rejected']),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.decision === 'rejected' && !value.note) {
+      ctx.addIssue({ code: 'custom', path: ['note'], message: 'A rejection reason is required' });
+    }
+  });
 const billingStatusSchema = z.object({ status: z.enum(['pending', 'paid', 'cancelled']) });
 const adminCancelSchema = z.object({ reason: z.string().trim().min(3, 'A cancellation reason of at least 3 characters is required').max(500) });
 
@@ -638,6 +667,9 @@ module.exports = {
   adminDealerUpdateSchema,
   userQuerySchema,
   settingsUpdateSchema,
+  dealerAdvanceSettingsSchema,
+  advanceEvidenceSchema,
+  advanceVerificationSchema,
   billingStatusSchema,
   adminCancelSchema,
   adminGroupQuerySchema,

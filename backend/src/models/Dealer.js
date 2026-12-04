@@ -124,6 +124,25 @@ const dealerSchema = new mongoose.Schema(
       count: { type: Number, default: 0 },
     },
     totalVerifiedSales: { type: Number, default: 0 },
+
+    /**
+     * Private advance-payment configuration. Never returned by public dealer
+     * endpoints — the bank fields in particular are only used when a dealer
+     * issues an invoice and are snapshotted onto that invoice.
+     * `percent: null` means "use the platform default" (still capped by admin).
+     */
+    advancePayment: {
+      enabled: { type: Boolean, default: false },
+      percent: { type: Number, default: null, min: 0, max: 100 },
+      bank: {
+        bankName: { type: String, default: '', trim: true, maxlength: 120 },
+        accountHolderName: { type: String, default: '', trim: true, maxlength: 140 },
+        accountNumber: { type: String, default: '', trim: true, maxlength: 60 },
+        iban: { type: String, default: '', trim: true, maxlength: 80 },
+        paymentInstructions: { type: String, default: '', trim: true, maxlength: 1000 },
+      },
+      updatedAt: { type: Date },
+    },
   },
   { timestamps: true }
 );

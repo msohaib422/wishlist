@@ -83,6 +83,15 @@ export default function AdminDealersPage() {
     { key: 'business', header: 'Dealership', className: 'text-center', render: (r) => <div className="text-center"><p className="text-xs font-bold text-ink">{r.businessName}</p><p className="text-[11px] text-muted break-all">{r.user?.name} · {r.user?.email}</p></div> },
     { key: 'location', header: 'Location', className: 'text-center', render: (r) => `${r.address?.city || '—'}${r.address?.state ? `, ${r.address?.state}` : ''}` },
     { key: 'status', header: 'Status', className: 'text-center', render: (r) => <StatusBadge status={r.verificationStatus || 'unverified'} /> },
+    {
+      key: 'advance', header: 'Advance (%)', className: 'text-center',
+      render: (r) => {
+        const a = r.advancePayment
+        if (!a?.enabled) return <span className="text-[11px] text-muted">Disabled</span>
+        if (a.percent === null || a.percent === undefined) return <Badge tone="info">Default</Badge>
+        return <span className="text-xs font-bold tabular-nums text-ink">{Number(a.percent)}%</span>
+      },
+    },
     { key: 'joined', header: 'Joined', className: 'text-center', render: (r) => formatDate(r.user?.createdAt || r.createdAt) },
   ]
 
@@ -153,6 +162,7 @@ export default function AdminDealersPage() {
                 <InfoRow icon={Phone} label="Phone" value={v.phone || 'Not provided'} />
                 <InfoRow icon={User} label="Website" value={v.website || 'Not provided'} />
                 <InfoRow icon={Calendar} label="Years in business" value={v.yearsInBusiness ?? 0} />
+                <InfoRow icon={FileText} label="Advance payment" value={v.advancePayment?.enabled ? (v.advancePayment?.percent == null ? 'Enabled · platform default' : `Enabled · ${v.advancePayment.percent}%`) : 'Disabled'} />
               </div>
               {v.description && (
                 <div className="mt-2 rounded-xl border border-line bg-canvas/40 px-3 py-2">

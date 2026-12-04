@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ShoppingCart, Check, XCircle, Upload, ExternalLink, FileText, Search, Download } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +13,8 @@ import { EmptyState, ErrorState } from '../../components/ui/States'
 import Button from '../../components/ui/Button'
 import { formatPKR, formatDate, formatDateTime } from '../../lib/utils'
 import { PurchaseStatus, Money, Field, Block, documentLabel, STATUS_OPTIONS } from '../admin/purchases/shared'
+import DealerAdvancePanel from '../../components/finance/DealerAdvancePanel'
+import { AdvancePaymentStatus } from '../../components/finance/AdvanceInvoiceDocument'
 
 const DOC_TYPES = ['sales_receipt', 'payment_receipt', 'bank_transfer', 'delivery_document', 'signed_agreement', 'other']
 
@@ -77,6 +80,8 @@ function DealerDetail({ open, onOpenChange, id }) {
             </div>
           </Block>
 
+          <DealerAdvancePanel purchase={p} invoice={p.advanceInvoice} onChanged={refresh} />
+
           <Block title="Transaction evidence" note={`${(p.evidence || []).length} document(s)`}>
             {p.evidence?.length ? (
               <ul className="space-y-2">
@@ -127,6 +132,13 @@ export default function DealerPurchasesPage() {
   const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
   const [detailId, setDetailId] = useState(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  // Notification links open the relevant purchase directly in the dealer panel.
+  useEffect(() => {
+    const target = searchParams.get('purchase')
+    if (target) setDetailId(target)
+  }, [searchParams])
 
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: ['purchases', 'dealer', page, status, search],
@@ -146,6 +158,7 @@ export default function DealerPurchasesPage() {
     { key: 'date', header: 'Created', render: (r) => formatDate(r.createdAt) },
     { key: 'evidence', header: 'Evidence', render: (r) => <span className="inline-flex items-center gap-1 text-[11px]"><FileText className="h-3.5 w-3.5" />{r.evidence?.length || 0}</span> },
     { key: 'status', header: 'Status', render: (r) => <PurchaseStatus status={r.status} /> },
+    { key: 'advance', header: 'Advance', render: (r) => r.advanceInvoice ? <AdvancePaymentStatus status={r.advanceInvoice.paymentStatus} /> : <span className="text-[11px] text-muted">Awaiting invoice</span> },
     {
       key: 'actions', header: 'Action', render: (r) => r.status === 'pending_dealer_confirmation' ? (
         <Button size="sm" variant="accent" loading={confirm.isPending && confirm.variables === r._id} onClick={(e) => { e.stopPropagation(); confirm.mutate(r._id) }}><Check className="h-3.5 w-3.5" /> Confirm</Button>
@@ -172,7 +185,16 @@ export default function DealerPurchasesPage() {
           <Pagination meta={data.meta} onPage={setPage} />
         </div>
       ) : <EmptyState icon={ShoppingCart} title="No purchases yet" description="Purchases against your selected offers will appear here." />}
-      <DealerDetail open={Boolean(detailId)} onOpenChange={(v) => !v && setDetailId(null)} id={detailId} />
+      <DealerDetail open={Boolean(detailId)} onOpenChange={(v) => {
+        if (!v) {
+          setDetailId(null)
+          if (searchParams.has('purchase')) {
+            const next = new URLSearchParams(searchParams)
+            next.delete('purchase')
+            setSearchParams(next, { replace: true })
+          }
+        }
+      }} id={detailId} />
     </div>
   )
 }
