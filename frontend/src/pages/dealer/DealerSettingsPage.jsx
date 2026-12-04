@@ -380,49 +380,6 @@ export default function DealerSettingsPage() {
                 description="Defaults for Pakistani dealerships. These settings are saved to your account."
                 icon={SlidersHorizontal}
               />
-              <Card className="shadow-soft">
-                <CardHeader title="Regional & display format" subtitle="Timezone, date/time display and density." />
-                <CardBody>
-                <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
-                  <Select label="Language" value={preferences.language} onChange={(e) => setPreferences({ ...preferences, language: e.target.value })} disabled>
-                    <option value="en">English</option>
-                  </Select>
-                  <Select label="Timezone" value={preferences.timezone} onChange={(e) => setPreferences({ ...preferences, timezone: e.target.value })}>
-                    <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
-                    <option value="Asia/Dubai">Asia/Dubai (GST)</option>
-                    <option value="UTC">UTC</option>
-                  </Select>
-                  <Select label="Date format" value={preferences.dateFormat} onChange={(e) => setPreferences({ ...preferences, dateFormat: e.target.value })}>
-                    <option value="DD/MM/YYYY">DD/MM/YYYY</option>
-                    <option value="MM/DD/YYYY">MM/DD/YYYY</option>
-                  </Select>
-                  <Select label="Time format" value={preferences.timeFormat} onChange={(e) => setPreferences({ ...preferences, timeFormat: e.target.value })}>
-                    <option value="12h">12 hour</option>
-                    <option value="24h">24 hour</option>
-                  </Select>
-                  <Input label="Currency display" value="PKR — Pakistani Rupee" disabled hint="Fixed platform currency" />
-                  <Select label="Display density" value={preferences.density} onChange={(e) => setPreferences({ ...preferences, density: e.target.value })}>
-                    <option value="comfortable">Comfortable</option>
-                    <option value="compact">Compact</option>
-                  </Select>
-                </div>
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas/50 p-4">
-                  <div className="flex items-center gap-3">
-                    <Globe2 className="h-5 w-5 text-accent-dark" />
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Preview</p>
-                      <p className="text-sm font-bold text-ink">{previewDate()} · PKR</p>
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-ink/5 px-2.5 py-1 text-[10px] font-semibold text-muted">Pakistan · PKR</span>
-                </div>
-                <SettingsActions className="mt-4" hint="Country is Pakistan and currency is PKR. Language support is currently English." >
-                  <Button variant="accent" loading={saveSettings.isPending} onClick={() => saveSettings.mutate({ preferences })}>Save preferences</Button>
-                  <Button variant="ghost" onClick={() => setPreferences({ ...DEFAULT_PREFERENCES, ...(settings?.preferences || {}) })}>Cancel</Button>
-                </SettingsActions>
-              </CardBody>
-            </Card>
-
             {/* Relocated from Verification: dealer advance-payment configuration. */}
             <Card>
               <CardHeader title="Advance payment settings" subtitle="Configure the advance invoice issued to each buyer" action={<Landmark className="h-4 w-4 text-muted" />} />
