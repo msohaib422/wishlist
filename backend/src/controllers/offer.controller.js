@@ -8,6 +8,7 @@ const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { submitOffer, reviseOffer, compareOffers, notifyAdmins, expireOffers } = require('../services/offer.service');
 const { listOpportunities, opportunityDetail, reference } = require('../services/eligibleGroups.service');
+const { listDealerDeals, getDealerDealDetail } = require('../services/deal.service');
 const { activeMemberIds } = require('../services/voting.service');
 const { notifyMany } = require('../services/notification.service');
 
@@ -184,12 +185,14 @@ const withdraw = asyncHandler(async (req, res) => {
 
 /** Groups where this dealership's quotation was selected. */
 const selectedDeals = asyncHandler(async (req, res) => {
-  const offerIds = (await DealerOffer.find({ dealer: req.dealer._id }).select('_id').lean()).map((o) => o._id);
-  const items = await Group.find({ selectedOffer: { $in: offerIds } })
-    .populate({ path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } })
-    .sort({ selectedAt: -1 })
-    .lean();
-  return ok(res, { items });
+  const result = await listDealerDeals(req.dealer._id, req.query || {});
+  return ok(res, result);
+});
+
+/** Detailed deal workspace for a single group won by this dealership. */
+const getDeal = asyncHandler(async (req, res) => {
+  const deal = await getDealerDealDetail(req.dealer._id, req.params.groupId);
+  return ok(res, { deal });
 });
 
 const compare = asyncHandler(async (req, res) => {
@@ -204,5 +207,5 @@ const compare = asyncHandler(async (req, res) => {
 
 module.exports = {
   eligibleGroups, eligiblePreview, eligibleGroupDetail, savedGroups, saveGroup, unsaveGroup,
-  submit, myOffers, getOffer, revise, withdraw, compare, selectedDeals,
+  submit, myOffers, getOffer, revise, withdraw, compare, selectedDeals, getDeal,
 };

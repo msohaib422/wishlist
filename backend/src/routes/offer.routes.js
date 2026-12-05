@@ -3,7 +3,7 @@ const ctrl = require('../controllers/offer.controller');
 const { protect, requireVerifiedDealer, attachDealer, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
 const {
-  idParam, groupIdParam, offerCreateSchema, offerReviseSchema, dealerOfferQuerySchema, eligibleQuerySchema,
+  idParam, groupIdParam, offerCreateSchema, offerReviseSchema, dealerOfferQuerySchema, eligibleQuerySchema, dealerDealsQuerySchema,
 } = require('../utils/validators');
 
 /* ---- dealer opportunity marketplace (Eligible Groups) ---- */
@@ -20,7 +20,8 @@ router.delete('/saved/:groupId', protect, authorize('dealer'), attachDealer, val
 
 /* ---- existing quotation system (reused by the marketplace) ---- */
 router.get('/mine', protect, requireVerifiedDealer, validate(dealerOfferQuerySchema, 'query'), ctrl.myOffers);
-router.get('/deals', protect, requireVerifiedDealer, ctrl.selectedDeals);
+router.get('/deals', protect, requireVerifiedDealer, validate(dealerDealsQuerySchema, 'query'), ctrl.selectedDeals);
+router.get('/deals/:groupId', protect, requireVerifiedDealer, validate(groupIdParam, 'params'), ctrl.getDeal);
 router.get('/compare/:groupId', protect, validate(groupIdParam, 'params'), ctrl.compare);
 router.post('/groups/:groupId', protect, requireVerifiedDealer, validate(groupIdParam, 'params'), validate(offerCreateSchema), ctrl.submit);
 
