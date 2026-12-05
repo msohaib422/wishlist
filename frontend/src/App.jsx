@@ -8,6 +8,7 @@ import MarketplacePage from './pages/public/MarketplacePage'
 import VehicleDetailPage from './pages/public/VehicleDetailPage'
 import HowItWorksPage from './pages/public/HowItWorksPage'
 import DealersPage from './pages/public/DealersPage'
+import VerifyAgreementPage from './pages/public/VerifyAgreementPage'
 
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
@@ -21,6 +22,7 @@ import GroupDetailPage from './pages/group/GroupDetailPage'
 import OffersPage from './pages/buyer/OffersPage'
 import PurchasesPage from './pages/buyer/PurchasesPage'
 import PurchaseDetailPage from './pages/buyer/PurchaseDetailPage'
+import BuyerBillingPage from './pages/buyer/BuyerBillingPage'
 import ReviewsPage from './pages/buyer/ReviewsPage'
 import ProfilePage from './pages/buyer/ProfilePage'
 import NotificationsPage from './pages/NotificationsPage'
@@ -76,6 +78,7 @@ export default function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify/agreement/:token" element={<VerifyAgreementPage />} />
 
       <Route element={<RequireAuth><DashboardLayout /></RequireAuth>}>
         {/* Buyer */}
@@ -85,6 +88,7 @@ export default function App() {
         <Route path="/app/groups" element={<GroupsPage />} />
         <Route path="/app/offers" element={<OffersPage />} />
         <Route path="/app/purchases" element={<PurchasesPage />} />
+        <Route path="/app/billing" element={<BuyerBillingPage />} />
         <Route path="/app/reviews" element={<ReviewsPage />} />
         <Route path="/app/profile" element={<ProfilePage />} />
         <Route path="/notifications" element={<NotificationsPage />} />

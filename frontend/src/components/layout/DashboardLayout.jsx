@@ -18,6 +18,7 @@ const NAV = {
     { to: '/app/groups', label: 'My groups', icon: UsersRound },
     { to: '/app/offers', label: 'Offer comparison', icon: GitCompareArrows },
     { to: '/app/purchases', label: 'Purchases', icon: ShoppingCart },
+    { to: '/app/billing', label: 'Billing', icon: ReceiptText },
     { to: '/app/reviews', label: 'Reviews', icon: Star },
     { to: '/notifications', label: 'Notifications', icon: Bell },
   ],

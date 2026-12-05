@@ -6,7 +6,7 @@ const BUSINESS_TYPES = [
 ];
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid identifier');
-const PURCHASE_STATUSES = ['initiated', 'pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'under_verification', 'verified', 'cancelled'];
+const PURCHASE_STATUSES = ['initiated', 'pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'under_verification', 'verified', 'completed', 'cancelled'];
 const idParam = z.object({ id: objectId });
 const groupIdParam = z.object({ groupId: objectId });
 const email = z.string().trim().toLowerCase().email('Invalid email address').max(200);
@@ -579,6 +579,63 @@ const advanceVerificationSchema = z
 const billingStatusSchema = z.object({ status: z.enum(['pending', 'paid', 'cancelled']) });
 const adminCancelSchema = z.object({ reason: z.string().trim().min(3, 'A cancellation reason of at least 3 characters is required').max(500) });
 
+const handoverDetailsSchema = z.object({
+  color: z.string().trim().max(60).optional(),
+  chassisNumber: z.string().trim().max(80).optional(),
+  engineNumber: z.string().trim().max(80).optional(),
+  expectedDate: z.string().trim().max(40).optional(),
+  contactPerson: z.string().trim().max(120).optional(),
+  instructions: z.string().trim().max(1000).optional(),
+  requiredDocuments: z.string().trim().max(500).optional(),
+});
+
+const dealerDeliveredSchema = z.object({
+  actualDeliveryDate: z.string().trim().max(30).optional(),
+  actualDeliveryTime: z.string().trim().max(30).optional(),
+  handoverNotes: z.string().trim().max(1000).optional(),
+});
+
+const buyerConfirmDeliverySchema = z.object({
+  note: z.string().trim().max(1000).optional(),
+});
+
+const buyerDisputeDeliverySchema = z.object({
+  statement: z.string().trim().min(5, 'Please provide a clear explanation (at least 5 characters)').max(2000),
+});
+
+const resolveDisputeSchema = z.object({
+  decision: z.enum(['uphold_buyer', 'uphold_dealer', 'reopen_handover', 'cancel_purchase']),
+  reason: z.string().trim().min(5, 'A detailed resolution reason is required').max(2000),
+});
+
+const agreementReviseSchema = z.object({
+  reason: z.string().trim().min(3, 'A revision reason is required').max(500),
+});
+
+const remainingPaymentSchema = z.object({
+  amount: z.coerce.number().positive('Amount must be greater than 0'),
+  paymentMethod: z.enum(['bank_transfer', 'cash', 'cheque', 'online', 'other']).default('bank_transfer'),
+  transactionReference: z.string().trim().max(120).optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+
+const purchaseArchiveSchema = z
+  .object({
+    reason: z.string().trim().max(500).optional(),
+  })
+  .default({});
+
+const paymentVerifySchema = z
+  .object({
+    decision: z.enum(['verified', 'rejected']),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.decision === 'rejected' && (!v.note || v.note.length < 3)) {
+      ctx.addIssue({ code: 'custom', path: ['note'], message: 'A rejection reason of at least 3 characters is required' });
+    }
+  });
+
 /* --------------------- admin group management --------------------- */
 const { GROUP_STATUS } = require('../models/Group');
 const { canonicalStatus } = require('./groupStatus');
@@ -674,4 +731,13 @@ module.exports = {
   adminCancelSchema,
   adminGroupQuerySchema,
   adminGroupUpdateSchema,
+  handoverDetailsSchema,
+  dealerDeliveredSchema,
+  buyerConfirmDeliverySchema,
+  buyerDisputeDeliverySchema,
+  resolveDisputeSchema,
+  agreementReviseSchema,
+  remainingPaymentSchema,
+  paymentVerifySchema,
+  purchaseArchiveSchema,
 };

@@ -15,7 +15,17 @@ const PURCHASE_STATUS = [
   'evidence_submitted',
   'under_verification',
   'verified',
+  'completed',
   'cancelled',
+];
+
+const DELIVERY_STATUS = [
+  'not_started',
+  'awaiting_collection',
+  'dealer_marked_delivered',
+  'buyer_confirmation_pending',
+  'disputed',
+  'completed',
 ];
 
 const DOCUMENT_TYPES = [
@@ -97,6 +107,12 @@ const purchaseSchema = new mongoose.Schema(
     declineReason: { type: String, default: '', maxlength: 500 },
     purchaseDate: { type: Date },
 
+    /** Safe archival (soft delete). Financial and audit records are never removed. */
+    isDeleted: { type: Boolean, default: false },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    deletedAt: { type: Date },
+    deleteReason: { type: String, default: '', maxlength: 500 },
+
     /** Verification workspace state and full, append-only review history. */
     verification: {
       reviewer: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -136,9 +152,70 @@ const purchaseSchema = new mongoose.Schema(
 
     /** Dealer-issued advance payment invoice (independent of final sale invoice). */
     advanceInvoice: { type: mongoose.Schema.Types.ObjectId, ref: 'AdvanceInvoice' },
+
+    /** Human-readable unique purchase reference ID (e.g. PUR-2026-XXXXXXXX). */
+    purchaseReferenceId: { type: String, unique: true, sparse: true, maxlength: 40 },
+
+    /** Vehicle handover identification details (populated by dealer/admin when available). */
+    vehicleDetails: {
+      color: { type: String, default: '', maxlength: 60 },
+      chassisNumber: { type: String, default: '', maxlength: 80 },
+      engineNumber: { type: String, default: '', maxlength: 80 },
+    },
+
+    /** Dealership collection scheduling and instructions. */
+    collectionInfo: {
+      expectedDate: { type: Date },
+      deadline: { type: Date },
+      contactPerson: { type: String, default: '', maxlength: 120 },
+      instructions: { type: String, default: '', maxlength: 1000 },
+      requiredDocuments: { type: String, default: 'Original CNIC, Purchase & Handover Agreement PDF, Remaining Payment Receipt', maxlength: 500 },
+    },
+
+    /** Latest active Purchase & Handover Agreement version. */
+    activeAgreement: { type: mongoose.Schema.Types.ObjectId, ref: 'PurchaseAgreement' },
+
+    /** Physical vehicle handover & mutual delivery confirmation state (separate from payment). */
+    delivery: {
+      status: { type: String, enum: DELIVERY_STATUS, default: 'not_started' },
+      dealerConfirmedAt: { type: Date },
+      dealerConfirmedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      actualDeliveryDate: { type: String, default: '', maxlength: 30 },
+      actualDeliveryTime: { type: String, default: '', maxlength: 30 },
+      handoverNotes: { type: String, default: '', maxlength: 1000 },
+      handoverReceipt: {
+        url: { type: String, default: '' },
+        publicId: { type: String, default: '' },
+        resourceType: { type: String, default: 'image' },
+        originalName: { type: String, default: '' },
+      },
+      buyerConfirmedAt: { type: Date },
+      buyerConfirmedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      buyerNote: { type: String, default: '', maxlength: 1000 },
+      completedAt: { type: Date },
+      history: [
+        {
+          at: { type: Date, default: Date.now },
+          actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          actorRole: { type: String, default: 'system' },
+          action: { type: String, required: true },
+          fromStatus: String,
+          toStatus: String,
+          note: { type: String, default: '', maxlength: 1000 },
+        },
+      ],
+    },
   },
   { timestamps: true }
 );
+
+purchaseSchema.pre('validate', function ensureReferenceId(next) {
+  if (!this.purchaseReferenceId && this._id) {
+    const year = (this.createdAt || new Date()).getFullYear();
+    this.purchaseReferenceId = `PUR-${year}-${String(this._id).slice(-8).toUpperCase()}`;
+  }
+  next();
+});
 
 // One purchase per buyer per group.
 purchaseSchema.index({ group: 1, buyer: 1 }, { unique: true });
@@ -148,7 +225,10 @@ purchaseSchema.index({ buyer: 1, createdAt: -1 });
 purchaseSchema.index({ status: 1, createdAt: -1 });
 purchaseSchema.index({ status: 1, totalAmount: 1 });
 purchaseSchema.index({ createdAt: -1 });
+purchaseSchema.index({ 'delivery.status': 1, createdAt: -1 });
+purchaseSchema.index({ isDeleted: 1, dealer: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Purchase', purchaseSchema);
 module.exports.PURCHASE_STATUS = PURCHASE_STATUS;
+module.exports.DELIVERY_STATUS = DELIVERY_STATUS;
 module.exports.DOCUMENT_TYPES = DOCUMENT_TYPES;

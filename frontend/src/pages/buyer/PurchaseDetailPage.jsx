@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Upload, FileText, X, CheckCircle2, Clock, XCircle, ExternalLink, Flag, Star } from 'lucide-react'
+import { ArrowLeft, Upload, FileText, X, CheckCircle2, XCircle, ExternalLink, Flag, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader } from '../../components/ui/Misc'
@@ -11,10 +11,11 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States
 import Button from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Modal'
 import { Textarea } from '../../components/ui/Input'
-import { formatINR, formatDate, cn } from '../../lib/utils'
+import { formatINR, formatDate } from '../../lib/utils'
 import AdvancePaymentSection from '../../components/finance/AdvancePaymentSection'
-
-const steps = ['initiated', 'pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'verified']
+import PurchaseProgress from '../../components/finance/PurchaseProgress'
+import PurchaseAgreementCard from '../../components/finance/PurchaseAgreementCard'
+import HandoverSection from '../../components/finance/HandoverSection'
 
 export default function PurchaseDetailPage() {
   const { id } = useParams()
@@ -25,7 +26,13 @@ export default function PurchaseDetailPage() {
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
 
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['purchase', id], queryFn: () => api.get(`/purchases/${id}`) })
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['purchase', id],
+    queryFn: () => api.get(`/purchases/${id}`),
+    // Dealer/admin actions advance this purchase in the background; keep the
+    // timeline in sync without requiring an unrelated buyer action.
+    refetchInterval: (query) => ['pending_dealer_confirmation', 'confirmed', 'evidence_submitted', 'under_verification', 'verified'].includes(query.state.data?.data?.purchase?.status) ? 5000 : false,
+  })
   const purchase = data?.data?.purchase
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['purchase', id] })
 
@@ -49,7 +56,6 @@ export default function PurchaseDetailPage() {
   if (isLoading) return <LoadingState />
   if (isError || !purchase) return <ErrorState onRetry={refetch} />
 
-  const currentIndex = purchase.status === 'under_verification' ? 3 : steps.indexOf(purchase.status)
   const canUpload = ['confirmed', 'evidence_submitted'].includes(purchase.status)
   const canCancel = !['verified', 'cancelled'].includes(purchase.status)
 
@@ -65,14 +71,7 @@ export default function PurchaseDetailPage() {
           <Card>
             <CardHeader title="Purchase timeline" subtitle="Every state change is recorded" />
             <CardBody>
-              <div className="flex flex-wrap gap-2">
-                {steps.map((s, i) => (
-                  <div key={s} className={cn('flex-1 rounded-xl border p-3 text-center', i <= currentIndex ? 'border-success/30 bg-success/5' : 'border-line')}>
-                    {i < currentIndex ? <CheckCircle2 className="mx-auto h-4 w-4 text-success" /> : i === currentIndex && purchase.status !== 'cancelled' ? <Clock className="mx-auto h-4 w-4 text-accent-dark" /> : <span className="mx-auto block h-4 w-4 rounded-full border-2 border-line" />}
-                    <p className="mt-2 text-[10px] font-semibold text-ink">{s.replace(/_/g, ' ')}</p>
-                  </div>
-                ))}
-              </div>
+              <PurchaseProgress purchase={purchase} />
               {purchase.status === 'cancelled' && <div className="mt-4 rounded-xl bg-danger/5 p-3 text-xs text-danger">Cancelled: {purchase.cancelReason}</div>}
               {purchase.adminNote && <div className="mt-4 rounded-xl bg-canvas p-3 text-xs text-muted">Admin note: {purchase.adminNote}</div>}
               {purchase.dealerNote && <div className="mt-3 rounded-xl bg-canvas p-3 text-xs text-muted">Dealer note: {purchase.dealerNote}</div>}
@@ -80,6 +79,10 @@ export default function PurchaseDetailPage() {
           </Card>
 
           <AdvancePaymentSection purchase={purchase} />
+
+          <PurchaseAgreementCard purchase={purchase} canRevise={false} onChanged={refresh} />
+
+          <HandoverSection purchase={purchase} role="buyer" onChanged={refresh} />
 
           <Card>
             <CardHeader title="Proof of sale" subtitle="Upload a booking receipt or invoice for admin verification" />

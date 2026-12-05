@@ -1,31 +1,29 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ShoppingCart, Check, XCircle, Upload, ExternalLink, FileText, Search, Download } from 'lucide-react'
+import { ShoppingCart, Check, XCircle, FileText, Search, Download, Eye, Trash2, Archive } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
 import { PageHeader, Pagination } from '../../components/ui/Misc'
 import VerificationRequiredNotice from '../../components/VerificationRequiredNotice'
 import DataTable from '../../components/ui/DataTable'
 import { Modal } from '../../components/ui/Modal'
-import { Select, Input, Textarea } from '../../components/ui/Input'
+import { Textarea } from '../../components/ui/Input'
 import { EmptyState, ErrorState } from '../../components/ui/States'
 import Button from '../../components/ui/Button'
 import { formatPKR, formatDate, formatDateTime } from '../../lib/utils'
-import { PurchaseStatus, Money, Field, Block, documentLabel, STATUS_OPTIONS } from '../admin/purchases/shared'
+import { PurchaseStatus, Money, Field, Block, STATUS_OPTIONS } from '../admin/purchases/shared'
 import DealerAdvancePanel from '../../components/finance/DealerAdvancePanel'
+import PurchaseAgreementCard from '../../components/finance/PurchaseAgreementCard'
+import HandoverSection from '../../components/finance/HandoverSection'
+import PurchaseProgress from '../../components/finance/PurchaseProgress'
 import { AdvancePaymentStatus } from '../../components/finance/AdvanceInvoiceDocument'
-
-const DOC_TYPES = ['sales_receipt', 'payment_receipt', 'bank_transfer', 'delivery_document', 'signed_agreement', 'other']
 
 function DealerDetail({ open, onOpenChange, id }) {
   const queryClient = useQueryClient()
   const { data, isLoading } = useQuery({ queryKey: ['dealer-purchase', id], queryFn: () => api.get(`/purchases/${id}`), enabled: Boolean(open && id) })
   const p = data?.data?.purchase
   const [reason, setReason] = useState('')
-  const [files, setFiles] = useState([])
-  const [docType, setDocType] = useState('sales_receipt')
-  const [description, setDescription] = useState('')
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['dealer-purchase', id] })
@@ -36,18 +34,6 @@ function DealerDetail({ open, onOpenChange, id }) {
     onSuccess: () => { toast.success('Purchase declined with a recorded reason'); setReason(''); refresh(); onOpenChange(false) },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not decline'),
   })
-  const evidence = useMutation({
-    mutationFn: () => {
-      const form = new FormData()
-      files.forEach((f) => form.append('files', f))
-      form.append('documentType', docType)
-      if (description) form.append('description', description)
-      return api.post(`/purchases/${id}/evidence/batch`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
-    },
-    onSuccess: () => { toast.success('Evidence submitted'); setFiles([]); setDescription(''); refresh() },
-    onError: (e) => toast.error(e.response?.data?.message || 'Could not upload evidence'),
-  })
-
   const download = async () => {
     try {
       const blob = await api.get(`/purchases/${id}/invoice/pdf`, { responseType: 'blob' })
@@ -69,6 +55,10 @@ function DealerDetail({ open, onOpenChange, id }) {
             <div className="text-right"><p className="text-[10px] uppercase tracking-wider text-muted">Agreed amount</p><p className="font-mono text-lg font-bold text-ink"><Money value={p.totalAmount} currency={p.agreedTerms?.currency} /></p></div>
           </div>
 
+          <div className="rounded-xl border border-line bg-canvas/50 px-4 py-3">
+            <PurchaseProgress purchase={p} compact />
+          </div>
+
           <Block title="Quotation & delivery">
             <div className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
               <Field label="Quotation reference"><span className="font-mono text-[11px]">{String(p.offer?._id || p.offer || '').slice(-8).toUpperCase()}</span></Field>
@@ -82,29 +72,9 @@ function DealerDetail({ open, onOpenChange, id }) {
 
           <DealerAdvancePanel purchase={p} invoice={p.advanceInvoice} onChanged={refresh} />
 
-          <Block title="Transaction evidence" note={`${(p.evidence || []).length} document(s)`}>
-            {p.evidence?.length ? (
-              <ul className="space-y-2">
-                {p.evidence.map((e) => (
-                  <li key={e._id} className="flex items-center justify-between gap-3 border border-line px-3 py-2">
-                    <div className="min-w-0"><p className="truncate text-xs font-bold text-ink">{e.originalName}</p><p className="text-[10px] text-muted">{documentLabel(e.documentType)} · {formatDateTime(e.uploadedAt)}{e.status === 'superseded' ? ' · superseded' : ''}</p></div>
-                    <a href={e.url} target="_blank" rel="noreferrer" className="text-muted hover:text-ink"><ExternalLink className="h-4 w-4" /></a>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="text-xs text-muted">No documents submitted yet.</p>}
+          <PurchaseAgreementCard purchase={p} canRevise={true} onChanged={refresh} />
 
-            {['confirmed', 'evidence_submitted'].includes(p.status) && (
-              <div className="mt-4 space-y-3 border-t border-line pt-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Select label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>{DOC_TYPES.map((t) => <option key={t} value={t}>{documentLabel(t)}</option>)}</Select>
-                  <Input label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. cleared payment screenshot" />
-                </div>
-                <input type="file" multiple accept="image/*,.pdf" onChange={(e) => setFiles([...(e.target.files || [])])} className="block w-full text-xs" />
-                <div className="flex justify-end"><Button size="sm" variant="accent" loading={evidence.isPending} disabled={!files.length} onClick={() => evidence.mutate()}><Upload className="h-3.5 w-3.5" /> Submit evidence</Button></div>
-              </div>
-            )}
-          </Block>
+          <HandoverSection purchase={p} role="dealer" onChanged={refresh} />
 
           {p.invoice && (
             <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-200 bg-emerald-50 px-4 py-3">
@@ -132,6 +102,8 @@ export default function DealerPurchasesPage() {
   const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
   const [detailId, setDetailId] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [deleteReason, setDeleteReason] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Notification links open the relevant purchase directly in the dealer panel.
@@ -150,19 +122,35 @@ export default function DealerPurchasesPage() {
     onSuccess: () => { toast.success('Purchase confirmed'); queryClient.invalidateQueries({ queryKey: ['purchases'] }) },
     onError: (e) => toast.error(e.response?.data?.message || 'Could not confirm'),
   })
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/purchases/${deleting._id}`, { data: { reason: deleteReason } }),
+    onSuccess: () => {
+      toast.success('Purchase archived. Financial and audit records are preserved.')
+      setDeleting(null)
+      setDeleteReason('')
+      queryClient.invalidateQueries({ queryKey: ['purchases'] })
+    },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not delete purchase'),
+  })
 
   const columns = [
-    { key: 'group', header: 'Group / buyer', render: (r) => <div><p className="text-xs font-bold text-ink">{r.group?.title}</p><p className="text-[11px] text-muted">Buyer {r.buyer?.name || '—'}</p></div> },
+    { key: 'group', header: 'Group / buyer', render: (r) => <div><p className="text-xs font-bold text-ink">{r.buyer?.name || '—'}</p><p className="mt-0.5 text-[11px] text-muted">{r.group?.title || '—'}</p></div> },
     { key: 'vehicle', header: 'Vehicle', render: (r) => `${r.vehicle?.manufacturer?.name || ''} ${r.vehicle?.model || ''}` },
     { key: 'amount', header: 'Amount', render: (r) => <span className="font-bold text-ink">{formatPKR(r.totalAmount, true)}</span> },
     { key: 'date', header: 'Created', render: (r) => formatDate(r.createdAt) },
-    { key: 'evidence', header: 'Evidence', render: (r) => <span className="inline-flex items-center gap-1 text-[11px]"><FileText className="h-3.5 w-3.5" />{r.evidence?.length || 0}</span> },
+    { key: 'evidence', header: 'Evidence', render: (r) => <span className="inline-flex items-center gap-1 text-[11px]" title="Documents linked to this buyer's purchase"><FileText className="h-3.5 w-3.5" />{r.evidenceCount ?? r.evidence?.length ?? 0}</span> },
     { key: 'status', header: 'Status', render: (r) => <PurchaseStatus status={r.status} /> },
     { key: 'advance', header: 'Advance', render: (r) => r.advanceInvoice ? <AdvancePaymentStatus status={r.advanceInvoice.paymentStatus} /> : <span className="text-[11px] text-muted">Awaiting invoice</span> },
     {
-      key: 'actions', header: 'Action', render: (r) => r.status === 'pending_dealer_confirmation' ? (
-        <Button size="sm" variant="accent" loading={confirm.isPending && confirm.variables === r._id} onClick={(e) => { e.stopPropagation(); confirm.mutate(r._id) }}><Check className="h-3.5 w-3.5" /> Confirm</Button>
-      ) : <span className="text-[11px] text-muted">View →</span>,
+      key: 'actions', header: 'Action', render: (r) => (
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          {r.status === 'pending_dealer_confirmation' && (
+            <Button size="sm" variant="accent" loading={confirm.isPending && confirm.variables === r._id} onClick={() => confirm.mutate(r._id)}><Check className="h-3.5 w-3.5" /> Confirm</Button>
+          )}
+          <button type="button" title="View purchase" aria-label={`View purchase for ${r.buyer?.name || 'buyer'}`} onClick={() => setDetailId(r._id)} className="rounded-lg border border-line bg-surface p-1.5 text-muted transition hover:bg-canvas hover:text-ink"><Eye className="h-3.5 w-3.5" /></button>
+          <button type="button" title="Delete purchase" aria-label={`Delete purchase for ${r.buyer?.name || 'buyer'}`} onClick={() => setDeleting(r)} className="rounded-lg border border-line bg-surface p-1.5 text-muted transition hover:bg-canvas hover:text-danger"><Trash2 className="h-3.5 w-3.5" /></button>
+        </div>
+      ),
     },
   ]
 
@@ -195,6 +183,36 @@ export default function DealerPurchasesPage() {
           }
         }
       }} id={detailId} />
+
+      <Modal
+        open={Boolean(deleting)}
+        onOpenChange={(open) => { if (!open) { setDeleting(null); setDeleteReason('') } }}
+        title="Delete this purchase?"
+        size="sm"
+        dismissible
+        footer={<>
+          <Button variant="ghost" onClick={() => { setDeleting(null); setDeleteReason('') }}>Cancel</Button>
+          <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}><Archive className="h-4 w-4" /> Delete purchase</Button>
+        </>}
+      >
+        {deleting && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-xl border border-danger/20 bg-danger/5 px-4 py-3">
+              <Trash2 className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-ink">{deleting.buyer?.name || 'Buyer'} · {deleting.group?.title || 'Purchase'}</p>
+                <p className="mt-0.5 text-xs text-muted">This removes the purchase from the dealer purchase list only.</p>
+              </div>
+            </div>
+            <ul className="space-y-1.5 text-xs text-ink-soft">
+              <li>• Uses <span className="font-semibold text-ink">safe archival</span> — nothing is hard-deleted.</li>
+              <li>• Invoices, evidence, payment history and the audit trail remain intact.</li>
+              <li>• Buyer, group and dealer records are not affected.</li>
+            </ul>
+            <Textarea label="Reason (optional)" rows={2} value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="Why is this purchase being removed?" />
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

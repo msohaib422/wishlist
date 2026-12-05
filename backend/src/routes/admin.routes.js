@@ -3,10 +3,11 @@ const ctrl = require('../controllers/admin.controller');
 const ctrlQuotation = require('../controllers/adminQuotation.controller');
 const ctrlVerification = require('../controllers/dealerVerification.controller');
 const ctrlPurchase = require('../controllers/purchase.controller');
+const ctrlHandover = require('../controllers/handover.controller');
 const ctrlNotification = require('../controllers/notification.controller');
 const { protect, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema, adminGroupQuerySchema, adminGroupUpdateSchema, adminQuotationQuerySchema, adminFlagSchema, adminFlagResolveSchema, adminOfferWithdrawSchema, adminPurchaseQuerySchema, adminPurchaseInitiateSchema, purchaseAdjustmentSchema } = require('../utils/validators');
+const { idParam, adminUserUpdateSchema, adminDealerUpdateSchema, verificationDecisionSchema, adminCancelSchema, settingsUpdateSchema, billingStatusSchema, adminGroupQuerySchema, adminGroupUpdateSchema, adminQuotationQuerySchema, adminFlagSchema, adminFlagResolveSchema, adminOfferWithdrawSchema, adminPurchaseQuerySchema, adminPurchaseInitiateSchema, purchaseAdjustmentSchema, resolveDisputeSchema } = require('../utils/validators');
 
 router.use(protect, authorize('admin'));
 
@@ -59,5 +60,10 @@ router.get('/settings', ctrl.getSettingsCtrl);
 router.put('/settings', validate(settingsUpdateSchema), ctrl.updateSettings);
 router.get('/billing', ctrl.listBills);
 router.patch('/billing/:id', validate(idParam, 'params'), validate(billingStatusSchema), ctrl.updateBill);
+
+/* Delivery dispute management */
+router.get('/disputes', ctrlHandover.listDisputes);
+router.get('/disputes/:id', validate(idParam, 'params'), ctrlHandover.getDispute);
+router.post('/disputes/:id/resolve', validate(idParam, 'params'), validate(resolveDisputeSchema), ctrlHandover.resolveDispute);
 
 module.exports = router;

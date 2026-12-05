@@ -7,10 +7,12 @@ import { Modal } from '../../../components/ui/Modal'
 import { Tabs } from '../../../components/ui/Misc'
 import { Badge } from '../../../components/ui/Badge'
 import Button from '../../../components/ui/Button'
-import { Textarea, Input } from '../../../components/ui/Input'
+import { Textarea, Input, Select } from '../../../components/ui/Input'
 import { EmptyState, ErrorState, LoadingState } from '../../../components/ui/States'
 import { formatDate, formatDateTime, titleCase } from '../../../lib/utils'
 import { PurchaseStatus, Money, Field, Block, documentLabel, statusLabel } from './shared'
+import PurchaseAgreementCard from '../../../components/finance/PurchaseAgreementCard'
+import HandoverSection from '../../../components/finance/HandoverSection'
 
 const ACTION_LABEL = {
   purchase_initiated: 'Purchase initiated',
@@ -93,8 +95,17 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
     return [v.manufacturer?.name || v.manufacturer, v.model, v.variant].filter(Boolean).join(' ') || 'Vehicle'
   }, [purchase])
 
+  const [disputeDecision, setDisputeDecision] = useState('reopen_handover')
+  const [disputeReason, setDisputeReason] = useState('')
+  const resolveDispute = useMutation({
+    mutationFn: (disputeId) => api.post(`/admin/disputes/${disputeId}/resolve`, { decision: disputeDecision, reason: disputeReason }),
+    onSuccess: () => { toast.success('Delivery dispute resolved'); setDisputeReason(''); refresh() },
+    onError: (e) => toast.error(e.response?.data?.message || 'Could not resolve dispute'),
+  })
+
   const tabs = useMemo(() => [
     { value: 'overview', label: 'Overview' },
+    { value: 'handover', label: `Agreement & Handover${purchase?.disputes?.some((d) => ['open', 'under_review', 'reopened'].includes(d.status)) ? ' (!)' : ''}` },
     { value: 'evidence', label: `Evidence (${(purchase?.evidence || []).length})` },
     { value: 'verification', label: 'Verification' },
     { value: 'invoice', label: 'Dealer invoice' },
@@ -127,15 +138,15 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
             <div className="space-y-4">
               <Block title="Purchase overview" note={`Initiated ${formatDateTime(purchase.createdAt)}`}>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
-                  <Field label="Purchase ID"><span className="font-mono text-xs">{purchase._id}</span></Field>
+                  <Field label="Purchase Ref ID"><span className="font-mono text-xs font-bold">{purchase.purchaseReferenceId || String(purchase._id).slice(-8).toUpperCase()}</span></Field>
                   <Field label="Status"><PurchaseStatus status={purchase.status} /></Field>
                   <Field label="Initiated">{formatDateTime(purchase.createdAt)}</Field>
-                  <Field label="Last updated">{formatDateTime(purchase.updatedAt)}</Field>
-                  <Field label="Buyer">{purchase.buyer?.name || '—'}<span className="block text-[11px] font-normal text-muted">{purchase.buyer?.email || ''}</span></Field>
-                  <Field label="Dealer">{purchase.dealer?.businessName || '—'}<span className="block text-[11px] font-normal text-muted">{purchase.dealer?.user?.email || ''}</span></Field>
+                  <Field label="Buyer">{purchase.buyer?.name || '—'}<span className="block text-[11px] font-normal text-muted">{purchase.buyer?.email || ''}{purchase.buyer?.phone ? ` · ${purchase.buyer.phone}` : ''}{purchase.buyer?.cnicNumber ? ` · CNIC ${purchase.buyer.cnicNumber}` : ''}</span></Field>
+                  <Field label="Dealer">{purchase.dealer?.businessName || '—'}<span className="block text-[11px] font-normal text-muted">{purchase.dealer?.user?.name ? `${purchase.dealer.user.name} · ` : ''}{purchase.dealer?.phone || purchase.dealer?.user?.email || ''}</span></Field>
+                  <Field label="Vehicle">{vehicleName}<span className="block text-[11px] font-normal text-muted">{[purchase.vehicle?.year, purchase.vehicleDetails?.color, purchase.vehicle?.engine, purchase.vehicle?.transmission].filter(Boolean).join(' · ') || '—'}</span></Field>
                   <Field label="Group">{purchase.group?.title || '—'}</Field>
-                  <Field label="Group status">{statusLabel(purchase.group?.status)}</Field>
-                  <Field label="Cancellation / decline reason">{purchase.cancelReason || purchase.declineReason || '—'}</Field>
+                  <Field label="Advance Payment">{purchase.advanceInvoice ? `${purchase.advanceInvoice.paymentStatus.replace(/_/g, ' ')} (${purchase.advanceInvoice.invoiceNumber})` : 'Not issued'}</Field>
+                  <Field label="Delivery Status">{titleCase((purchase.delivery?.status || 'not_started').replace(/_/g, ' '))}</Field>
                 </div>
               </Block>
 
@@ -156,6 +167,44 @@ export default function PurchaseDetailsModal({ open, onOpenChange, purchaseId, i
                 </div>
                 <p className="mt-4 border-t border-line pt-3 text-[11px] text-muted">Total source: {titleCase(purchase.quotationSnapshot?.totalPayableSource || 'agreed amount')} · the purchase never reads a later quotation revision.</p>
               </Block>
+            </div>
+          )}
+
+          {tab === 'handover' && (
+            <div className="space-y-4">
+              <PurchaseAgreementCard purchase={purchase} canRevise={true} onChanged={refresh} />
+              <HandoverSection purchase={purchase} role="admin" onChanged={refresh} />
+              {(purchase.disputes || []).filter((d) => ['open', 'under_review', 'reopened'].includes(d.status)).map((d) => (
+                <Block key={d._id} title={`Admin Dispute Resolution · ${d.disputeReferenceId}`} note={d.status.replace(/_/g, ' ')}>
+                  <div className="space-y-3 text-xs">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-lg border border-line bg-canvas/50 p-3">
+                        <p className="text-[10px] font-bold uppercase text-muted">Buyer Statement</p>
+                        <p className="mt-1 text-ink">{d.buyerStatement}</p>
+                      </div>
+                      <div className="rounded-lg border border-line bg-canvas/50 p-3">
+                        <p className="text-[10px] font-bold uppercase text-muted">Dealer Handover Record</p>
+                        <p className="mt-1 text-ink">{d.dealerStatement || 'No notes provided'}</p>
+                        {d.dealerDeliverySnapshot?.actualDeliveryDate && (
+                          <p className="mt-1 text-[11px] text-muted">Marked delivered: {d.dealerDeliverySnapshot.actualDeliveryDate} {d.dealerDeliverySnapshot.actualDeliveryTime}</p>
+                        )}
+                      </div>
+                    </div>
+                    <Select label="Resolution Decision" value={disputeDecision} onChange={(e) => setDisputeDecision(e.target.value)}>
+                      <option value="reopen_handover">Reopen Handover (Awaiting Collection)</option>
+                      <option value="uphold_buyer">Uphold Buyer Claim (Reset Delivery)</option>
+                      <option value="uphold_dealer">Uphold Dealer Confirmation (Mark Completed)</option>
+                      <option value="cancel_purchase">Cancel Purchase</option>
+                    </Select>
+                    <Textarea label="Admin Investigation Reason" rows={3} value={disputeReason} onChange={(e) => setDisputeReason(e.target.value)} placeholder="Record findings and reason for this decision..." />
+                    <div className="flex justify-end">
+                      <Button size="sm" variant="accent" disabled={disputeReason.trim().length < 5} loading={resolveDispute.isPending} onClick={() => resolveDispute.mutate(d._id)}>
+                        Record Resolution
+                      </Button>
+                    </div>
+                  </div>
+                </Block>
+              ))}
             </div>
           )}
 
