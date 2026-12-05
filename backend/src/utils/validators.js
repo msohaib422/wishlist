@@ -238,6 +238,13 @@ const offerQuerySchema = z.object({
   status: z.string().optional(),
   group: objectId.optional(),
 });
+const dealerDealsQuerySchema = z.object({
+  ...pagination,
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+  status: z.enum(['all', 'deal_selected', 'completed', 'needs_action', 'closed', 'cancelled', 'no_deal', 'expired']).optional(),
+  search: z.string().trim().max(120).optional(),
+  sort: z.enum(['newest', 'deadline', 'value_desc', 'needs_action']).default('newest'),
+});
 
 const ADMIN_QUOTATION_STATUSES = ['active', 'expired', 'withdrawn', 'selected', 'not_selected'];
 const adminQuotationQuerySchema = z.object({
@@ -470,6 +477,7 @@ module.exports = {
   selectDealSchema,  offerCreateSchema,
   offerReviseSchema,
   offerQuerySchema,
+  dealerDealsQuerySchema,
   adminQuotationQuerySchema,
   adminFlagSchema,
   adminFlagResolveSchema,
