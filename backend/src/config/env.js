@@ -11,6 +11,29 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const isProd = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test';
 
+/** Normalise a configured origin; never let a path or query reach a QR URL. */
+function appOrigin(value) {
+  try {
+    const url = new URL(String(value || ''));
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    return `${url.protocol}//${url.host}`;
+  } catch (_) {
+    return '';
+  }
+}
+
+const configuredClientUrl = appOrigin(process.env.CLIENT_URL || 'http://localhost:5173');
+const explicitPublicUrl = appOrigin(process.env.PUBLIC_APP_URL || process.env.APP_URL);
+const vercelProductionUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '';
+const vercelUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '';
+const isLocalOrigin = (value) => /localhost|127\.0\.0\.1|\[::1\]/i.test(value || '');
+
+// QR documents must always point at the publicly reachable application origin:
+// local development uses CLIENT_URL, production never uses localhost.
+const publicAppUrl = isProd
+  ? [explicitPublicUrl, configuredClientUrl, appOrigin(vercelProductionUrl), appOrigin(vercelUrl)].find((value) => value && !isLocalOrigin(value)) || ''
+  : explicitPublicUrl || configuredClientUrl;
+
 const config = {
   env: process.env.NODE_ENV || 'development',
   isProd,
@@ -27,6 +50,7 @@ const config = {
   },
 
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  publicAppUrl,
 
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
@@ -61,5 +85,7 @@ if (isProd && (!process.env.MONGODB_URI || /127\.0\.0\.1|localhost/.test(process
   console.error('FATAL: MONGODB_URI must point to a production database in production.');
   throw new Error('MONGODB_URI must point to a production database in production.');
 }
+
+config.isLocalOrigin = isLocalOrigin;
 
 module.exports = config;

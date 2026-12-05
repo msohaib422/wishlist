@@ -1,5 +1,7 @@
 const router = require('express').Router();
+const handoverCtrl = require('../controllers/handover.controller');
 
+router.get('/public/verify-agreement/:token', handoverCtrl.verifyAgreementByToken);
 router.use('/auth', require('./auth.routes'));
 router.use('/catalog', require('./catalog.routes'));
 router.use('/wishlist', require('./wishlist.routes'));

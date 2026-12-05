@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
-  Ban, ExternalLink, Eye, History, MoreHorizontal, Pencil,
+  Ban, ExternalLink, Eye, History, MoreHorizontal, Pencil, Trash2,
 } from 'lucide-react'
 import { cn } from '../../../lib/utils'
-import { revisionRule, withdrawalRule } from './shared'
+import { deletionRule, revisionRule, withdrawalRule } from './shared'
 
 const itemClass = 'flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-ink-soft outline-none transition data-[highlighted]:bg-canvas data-[highlighted]:text-ink data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40'
 const dangerClass = 'flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-danger outline-none transition data-[highlighted]:bg-danger/10 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40'
 
-export default function QuotationActionsMenu({ offer, onView, onHistory, onRevise, onWithdraw }) {
+export default function QuotationActionsMenu({ offer, onView, onHistory, onRevise, onWithdraw, onDelete }) {
   const [open, setOpen] = useState(false)
   const revise = revisionRule(offer)
   const withdraw = withdrawalRule(offer)
+  const deletion = deletionRule(offer)
   const groupId = offer?.group?._id || offer?.group
 
   return (
@@ -52,6 +53,10 @@ export default function QuotationActionsMenu({ offer, onView, onHistory, onRevis
             <Ban className="h-4 w-4" /> Withdraw quotation
           </DropdownMenu.Item>
           {!withdraw.allowed && <DropdownMenu.Label className="max-w-[220px] px-3 pb-1.5 text-[10px] leading-snug text-muted">Withdrawal unavailable: {withdraw.reason}</DropdownMenu.Label>}
+          <DropdownMenu.Item className={dangerClass} disabled={!deletion.allowed} onSelect={() => onDelete?.(offer)}>
+            <Trash2 className="h-4 w-4" /> Delete quotation
+          </DropdownMenu.Item>
+          {!deletion.allowed && <DropdownMenu.Label className="max-w-[220px] px-3 pb-1.5 text-[10px] leading-snug text-muted">Delete unavailable: {deletion.reason}</DropdownMenu.Label>}
           <DropdownMenu.Separator className="my-1.5 h-px bg-line" />
           {groupId && (
             <DropdownMenu.Item className={itemClass} onSelect={() => window.open(`/groups/${groupId}`, '_blank', 'noopener,noreferrer')}>

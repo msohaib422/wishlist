@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight, Ban, CheckCircle2, CircleDollarSign, ClipboardList, Filter, GitCompareArrows,
-  History, Pencil, RefreshCw, Search, X,
+  History, Pencil, RefreshCw, Search, X, Archive, Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '../../lib/api'
@@ -23,7 +23,7 @@ import QuotationErrorBoundary from './quotations/QuotationErrorBoundary'
 import QuotationTable from './quotations/QuotationTable'
 import {
   STATUS_INFO, currentVersion, quotationMoney, groupReference,
-  revisionRule, withdrawalRule,
+  deletionRule, revisionRule, withdrawalRule,
 } from './quotations/shared'
 
 const SORT_OPTIONS = [
@@ -76,6 +76,7 @@ export default function DealerOffersPage() {
   const [detailTab, setDetailTab] = useState('overview')
   const [revising, setRevising] = useState(null)
   const [withdrawing, setWithdrawing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
   const [reason, setReason] = useState('')
   const search = useDebouncedValue(searchInput.trim(), 350)
 
@@ -102,6 +103,16 @@ export default function DealerOffersPage() {
       queryClient.invalidateQueries({ queryKey: ['offers'] })
     },
     onError: (e) => toast.error(getErrorMessage(e) || 'Could not withdraw quotation'),
+  })
+
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/offers/${deleting._id}`),
+    onSuccess: () => {
+      toast.success('Quotation deleted. Its version history and votes are preserved.')
+      setDeleting(null)
+      queryClient.invalidateQueries({ queryKey: ['offers'] })
+    },
+    onError: (e) => toast.error(getErrorMessage(e) || 'Could not delete quotation'),
   })
 
   const offers = data?.data || []
@@ -138,6 +149,7 @@ export default function DealerOffersPage() {
             onHistory={(o) => { setDetailId(o._id); setDetailTab('history') }}
             onRevise={(o) => setRevising(o)}
             onWithdraw={(o) => { setWithdrawing(o); setReason('') }}
+            onDelete={(o) => setDeleting(o)}
           />
         </div>
       ),
@@ -270,6 +282,27 @@ export default function DealerOffersPage() {
         )}
       </Modal>
       </QuotationErrorBoundary>
+
+      <Modal
+        open={Boolean(deleting)}
+        onOpenChange={(open) => { if (!open) setDeleting(null) }}
+        title="Delete this quotation?"
+        size="sm"
+        dismissible
+        footer={<>
+          <Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}><Archive className="h-4 w-4" /> Delete quotation</Button>
+        </>}
+      >
+        {deleting && !deletionRule(deleting).allowed ? (
+          <p className="text-sm text-danger">{deletionRule(deleting).reason}</p>
+        ) : (
+          <div className="space-y-3 text-sm text-muted">
+            <p className="flex items-start gap-2"><Trash2 className="mt-0.5 h-4 w-4 shrink-0 text-danger" /><span>The quotation will be removed from your list only. It is not hard-deleted.</span></p>
+            <p>All saved versions, member votes and selection history remain preserved for audit. Only this quotation is affected.</p>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

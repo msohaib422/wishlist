@@ -5,6 +5,7 @@ const STATUS_META = {
   evidence_submitted: { label: 'Evidence submitted', tone: 'blue' },
   under_verification: { label: 'Under verification', tone: 'amber' },
   verified: { label: 'Verified', tone: 'green' },
+  completed: { label: 'Completed', tone: 'green' },
   cancelled: { label: 'Cancelled', tone: 'red' },
 }
 

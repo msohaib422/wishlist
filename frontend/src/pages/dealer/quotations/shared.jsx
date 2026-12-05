@@ -45,6 +45,16 @@ export function withdrawalRule(offer) {
   return { allowed: true, reason: '' }
 }
 
+/** Safe-delete (archive) rule. Backend remains authoritative. */
+export function deletionRule(offer) {
+  if (!offer) return { allowed: false, reason: '' }
+  if (offer.archived) return { allowed: false, reason: 'This quotation is already archived.' }
+  if (offer.status === 'selected') {
+    return { allowed: false, reason: 'A selected quotation cannot be deleted.' }
+  }
+  return { allowed: true, reason: '' }
+}
+
 /** Never relabel another currency as PKR. */
 export function quotationMoney(value, currency = 'PKR') {
   const amount = Number(value || 0)

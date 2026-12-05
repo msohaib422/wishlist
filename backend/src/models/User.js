@@ -21,6 +21,7 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: [true, 'Password is required'], minlength: 8, select: false },
     role: { type: String, enum: USER_ROLES, default: 'buyer' },
     phone: { type: String, trim: true, maxlength: 20 },
+    cnicNumber: { type: String, trim: true, maxlength: 20, default: '' },
     city: { type: String, trim: true, maxlength: 80 },
     state: { type: String, trim: true, maxlength: 80 },
     avatar: {

@@ -77,7 +77,7 @@ const myOffers = asyncHandler(async (req, res) => {
   // established offer lifecycle service (same logic used by admin reads).
   await expireOffers();
   const q = req.query || {};
-  const all = await DealerOffer.find({ dealer: req.dealer._id })
+  const all = await DealerOffer.find({ dealer: req.dealer._id, archived: { $ne: true } })
     .populate({ path: 'group', populate: { path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } } })
     .lean();
 
@@ -183,6 +183,33 @@ const withdraw = asyncHandler(async (req, res) => {
   return ok(res, null, 'Offer withdrawn');
 });
 
+/**
+ * Dealer "Delete" action: safe archival of one quotation. No revision history,
+ * votes or downstream records are removed; the quotation simply leaves the
+ * dealer's operational list.
+ */
+const archive = asyncHandler(async (req, res) => {
+  const offer = await DealerOffer.findById(req.params.id);
+  if (!offer) throw ApiError.notFound('Quotation not found');
+  if (String(offer.dealer) !== String(req.dealer._id)) throw ApiError.forbidden('This quotation does not belong to your dealership');
+  if (offer.archived) throw ApiError.conflict('This quotation has already been archived');
+  if (offer.status === 'selected') throw ApiError.badRequest('A selected quotation cannot be deleted; withdraw or revise rules still apply');
+  const { audit } = require('../utils/audit');
+  offer.archived = true;
+  offer.archivedBy = req.user._id;
+  offer.archivedAt = new Date();
+  await offer.save();
+  await audit({
+    actor: req.user._id,
+    action: 'quotation.archived',
+    targetType: 'DealerOffer',
+    targetId: String(offer._id),
+    metadata: { group: String(offer.group), previousStatus: offer.status, reason: req.body?.reason || '' },
+    ip: req.ip,
+  });
+  return ok(res, { offer: { _id: offer._id, archived: true } }, 'Quotation archived. Version history and votes are preserved.');
+});
+
 /** Groups where this dealership's quotation was selected. */
 const selectedDeals = asyncHandler(async (req, res) => {
   const result = await listDealerDeals(req.dealer._id, req.query || {});
@@ -207,5 +234,5 @@ const compare = asyncHandler(async (req, res) => {
 
 module.exports = {
   eligibleGroups, eligiblePreview, eligibleGroupDetail, savedGroups, saveGroup, unsaveGroup,
-  submit, myOffers, getOffer, revise, withdraw, compare, selectedDeals, getDeal,
+  submit, myOffers, getOffer, revise, withdraw, archive, compare, selectedDeals, getDeal,
 };

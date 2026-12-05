@@ -29,5 +29,6 @@ router.use(protect, requireVerifiedDealer);
 router.get('/:id', validate(idParam, 'params'), ctrl.getOffer);
 router.patch('/:id/revise', validate(idParam, 'params'), validate(offerReviseSchema), ctrl.revise);
 router.post('/:id/withdraw', validate(idParam, 'params'), ctrl.withdraw);
+router.delete('/:id', validate(idParam, 'params'), ctrl.archive);
 
 module.exports = router;

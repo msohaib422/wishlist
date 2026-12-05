@@ -8,14 +8,42 @@ const { formatMoney, DEFAULT_CURRENCY } = require('./money');
 
 const PAGE = { width: 595.28, height: 841.89 }; // A4 in points
 
+/**
+ * Helvetica/WinAnsi can only draw ASCII reliably in this minimal writer.
+ * Map common Unicode punctuation and currency marks to visible ASCII
+ * equivalents instead of replacing them with '?' — that conversion was the
+ * source of the stray question marks in the branding and headings.
+ */
+const UNICODE_ASCII = {
+  '\u2018': "'", '\u2019': "'", '\u201A': "'", '\u201B': "'",
+  '\u201C': '"', '\u201D': '"', '\u201E': '"', '\u201F': '"',
+  '\u2013': '-', '\u2014': '-', '\u2015': '-', '\u2212': '-', '\u2010': '-',
+  '\u2026': '...', '\u2022': '-', '\u00B7': '-', '\u00A0': ' ',
+  '\u20A8': 'Rs.', '\u20B9': 'Rs.', '\u00A3': 'GBP ', '\u20AC': 'EUR ',
+  '\u00AE': '(R)', '\u2122': '(TM)', '\u00B0': ' deg ', '\u00D7': 'x',
+};
+
 function escapeText(value) {
-  return String(value ?? '')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[^\x20-\x7E]/g, '?')
-    .replace(/\\/g, '\\\\')
-    .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)');
+  const transliterated = String(value ?? '')
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/[\u2010-\u2015\u2212\u2022\u00B7]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\u20A8|\u20B9/g, 'Rs.')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  // Drop any remaining non-ASCII glyph rather than rendering a '?' artifact.
+  const ascii = Array.from(transliterated)
+    .map((ch) => {
+      const code = ch.codePointAt(0);
+      if (code < 128) return ch;
+      return UNICODE_ASCII[ch] || '';
+    })
+    .join('');
+
+  return ascii.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
 function approxWidth(value, size, bold = false) {
@@ -24,7 +52,16 @@ function approxWidth(value, size, bold = false) {
 
 class PdfDocument {
   constructor() {
-    this.operations = [];
+    this.pages = [[]];
+  }
+
+  get operations() {
+    return this.pages[this.pages.length - 1];
+  }
+
+  addPage() {
+    this.pages.push([]);
+    return this;
   }
 
   text(x, y, value, { size = 10, font = 'F1', color = [0.08, 0.11, 0.16], align = 'left', width = 0 } = {}) {
@@ -61,14 +98,32 @@ class PdfDocument {
   }
 
   build() {
-    const content = this.operations.join('\n');
+    // Object 1: Catalog, Object 2: Pages, Object 3: Helvetica, Object 4: Helvetica-Bold
+    // Followed by pairs of (Page, Content) for each page in this.pages
+    const pageCount = this.pages.length;
+    const pageObjectIds = [];
+    const dynamicObjects = [];
+    let nextId = 5;
+
+    for (let i = 0; i < pageCount; i += 1) {
+      const pageId = nextId++;
+      const contentId = nextId++;
+      pageObjectIds.push(`${pageId} 0 R`);
+      const content = this.pages[i].join('\n');
+      dynamicObjects.push(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`
+      );
+      dynamicObjects.push(
+        `<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`
+      );
+    }
+
     const objects = [
       '<< /Type /Catalog /Pages 2 0 R >>',
-      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>`,
-      `<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`,
+      `<< /Type /Pages /Kids [${pageObjectIds.join(' ')}] /Count ${pageCount} >>`,
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+      ...dynamicObjects,
     ];
 
     let pdf = '%PDF-1.4\n';

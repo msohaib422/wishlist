@@ -445,6 +445,23 @@ async function decideVerification(invoice, { decision, note = '' }, actor, ip = 
     email: true,
     dedupeKey: `advance-decision:${invoice._id}:${invoice.verification.resubmissionCount}:${decision}`,
   });
+
+  if (decision === 'verified') {
+    const purchase = await Purchase.findById(invoice.purchase);
+    if (purchase) {
+      const { recordAdvancePaymentVerified } = require('./billingLedger.service');
+      const { generateAgreementForPurchase } = require('./agreement.service');
+      await recordAdvancePaymentVerified({ purchase, invoice, actor });
+      await generateAgreementForPurchase({
+        purchase,
+        actor,
+        reason: 'Advance payment verified',
+        isRevision: false,
+        ip,
+      });
+    }
+  }
+
   return invoice;
 }
 

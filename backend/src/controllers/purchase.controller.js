@@ -2,6 +2,7 @@ const Purchase = require('../models/Purchase');
 const Group = require('../models/Group');
 const DealerOffer = require('../models/DealerOffer');
 const Dealer = require('../models/Dealer');
+const PaymentRecord = require('../models/PaymentRecord');
 const ApiError = require('../utils/ApiError');
 const { ok, created, paginated } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
@@ -15,6 +16,16 @@ async function isOwnDealer(purchase, user) {
   if (!user || user.role !== 'dealer') return false;
   const dealer = await Dealer.findOne({ user: user._id }).select('_id').lean();
   return Boolean(dealer && String(dealer._id) === idOf(purchase.dealer));
+}
+
+async function paymentsByPurchase(purchaseIds) {
+  const rows = await PaymentRecord.find({ purchase: { $in: purchaseIds } }).lean();
+  return rows.reduce((acc, row) => {
+    const key = String(row.purchase);
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(row);
+    return acc;
+  }, {});
 }
 
 async function assertCanView(purchase, user) {
@@ -41,17 +52,19 @@ const initiate = asyncHandler(async (req, res) => {
 });
 
 const myPurchases = asyncHandler(async (req, res) => {
-  const items = await Purchase.find({ buyer: req.user._id })
+  const items = await Purchase.find({ buyer: req.user._id, isDeleted: { $ne: true } })
     .populate([
       { path: 'group', select: 'title status' },
       { path: 'dealer', select: 'businessName address' },
       { path: 'vehicle', populate: { path: 'manufacturer', select: 'name' } },
       { path: 'invoice', select: 'invoiceNumber paymentStatus totalPayable' },
-      { path: 'advanceInvoice', select: 'invoiceNumber paymentStatus advanceAmount advancePercent issuedAt' },
+      { path: 'advanceInvoice' },
+      { path: 'activeAgreement', select: 'documentId version status generatedAt' },
     ])
     .sort({ createdAt: -1 })
     .lean();
-  return ok(res, { items });
+  const payments = await paymentsByPurchase(items.map((p) => p._id));
+  return ok(res, { items: purchaseService.decoratePurchaseViews(items, payments) });
 });
 
 const getById = asyncHandler(async (req, res) => {
@@ -88,7 +101,7 @@ const addEvidenceBatch = asyncHandler(async (req, res) => {
 
 const dealerPurchases = asyncHandler(async (req, res) => {
   const q = req.query || {};
-  const filter = { dealer: req.dealer._id };
+  const filter = { dealer: req.dealer._id, isDeleted: { $ne: true } };
   if (q.status) filter.status = q.status;
   if (q.search && String(q.search).trim()) {
     const rx = new RegExp(String(q.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -104,7 +117,8 @@ const dealerPurchases = asyncHandler(async (req, res) => {
         { path: 'vehicle', populate: { path: 'manufacturer', select: 'name' } },
         { path: 'buyer', select: 'name' },
         { path: 'invoice', select: 'invoiceNumber' },
-        { path: 'advanceInvoice', select: 'invoiceNumber paymentStatus advanceAmount' },
+        { path: 'advanceInvoice' },
+        { path: 'activeAgreement', select: 'documentId version status' },
       ])
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -112,7 +126,8 @@ const dealerPurchases = asyncHandler(async (req, res) => {
       .lean(),
     Purchase.countDocuments(filter),
   ]);
-  return paginated(res, { items, page, limit, total });
+  const payments = await paymentsByPurchase(items.map((p) => p._id));
+  return paginated(res, { items: purchaseService.decoratePurchaseViews(items, payments), page, limit, total });
 });
 
 const dealerConfirm = asyncHandler(async (req, res) => {
@@ -130,6 +145,20 @@ const dealerDecline = asyncHandler(async (req, res) => {
   if (String(purchase.dealer) !== String(req.dealer._id)) throw ApiError.forbidden('This purchase does not belong to your dealership');
   const updated = await purchaseService.dealerDecline(purchase, req.body.reason, req.user._id, req.ip);
   return ok(res, { purchase: updated }, 'Purchase declined');
+});
+
+/** Dealer safe-delete: archive only this dealer's purchase. */
+const archivePurchase = asyncHandler(async (req, res) => {
+  const purchase = await Purchase.findById(req.params.id);
+  if (!purchase) throw ApiError.notFound('Purchase not found');
+  if (String(purchase.dealer) !== String(req.dealer._id)) throw ApiError.forbidden('This purchase does not belong to your dealership');
+  const updated = await purchaseService.archiveForDealer(purchase, {
+    dealerId: req.dealer._id,
+    reason: req.body.reason || '',
+    actor: req.user._id,
+    ip: req.ip,
+  });
+  return ok(res, { purchase: { _id: updated._id, isDeleted: true } }, 'Purchase archived; all financial and audit records preserved');
 });
 
 const adminList = asyncHandler(async (req, res) => {
@@ -239,6 +268,7 @@ module.exports = {
   dealerPurchases,
   dealerConfirm,
   dealerDecline,
+  archivePurchase,
   adminList,
   adminOverview,
   adminEligible,

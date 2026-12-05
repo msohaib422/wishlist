@@ -15,7 +15,8 @@
     "build": "npm run build -w frontend",
     "start": "node backend/src/server.js",
     "seed": "node backend/src/seed/seed.js",
-    "test": "npm test -w backend"
+    "test": "npm test -w backend",
+    "test:car-group": "node scripts/create-car-group-test.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

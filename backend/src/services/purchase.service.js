@@ -18,16 +18,18 @@ const { withPurchaseTransaction } = require('../utils/dbTransaction');
 const { audit } = require('../utils/audit');
 const ApiError = require('../utils/ApiError');
 const { DEFAULT_CURRENCY } = require('../utils/money');
+const { buildPurchaseProgress, countPurchaseEvidence, effectiveVehicleDetails } = require('../utils/purchaseProgress');
 
 const PURCHASE_POPULATE = [
   { path: 'group', select: 'title status city state vehicle memberCount targetSize minMembers maxCapacity maxCapacityUnlimited selectedOffer purchaseDeadline createdAt updatedAt', populate: [{ path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } }, { path: 'createdBy', select: 'name email' }] },
   { path: 'offer', select: 'finalPrice pricePerUnit currency priceType onRoadPrice deliveryDays estimatedDeliveryTimeframe availability status revisionCount expiresAt taxes deliveryCharges totalPayable totalPayableSource' },
   { path: 'vehicle', populate: { path: 'manufacturer', select: 'name logo' } },
   { path: 'dealer', select: 'businessName businessType gstin phone address rating verificationStatus', populate: { path: 'user', select: 'name email phone' } },
-  { path: 'buyer', select: 'name email phone' },
+  { path: 'buyer', select: 'name email phone cnicNumber' },
   { path: 'verifiedBy', select: 'name email' },
   { path: 'invoice' },
   { path: 'advanceInvoice' },
+  { path: 'activeAgreement', select: 'documentId version status qrToken generatedAt' },
 ];
 
 async function dealerUser(dealerId) {
@@ -149,38 +151,46 @@ async function initiate({ group, offer, buyer, note = '', actor = null, ip = '' 
 
   const snapshot = snapshotTerms(offer, group);
   const unitPrice = snapshot.finalPrice;
-  const purchase = await Purchase.create({
-    group: group._id,
-    offer: offer._id,
-    dealer: offer.dealer,
-    buyer: buyer._id,
-    vehicle: group.vehicle,
-    quantity: 1,
-    unitPrice,
-    totalAmount: unitPrice,
-    quotationSnapshot: snapshot,
-    agreedTerms: {
-      unitPrice,
+  let purchase;
+  try {
+    purchase = await Purchase.create({
+      group: group._id,
+      offer: offer._id,
+      dealer: offer.dealer,
+      buyer: buyer._id,
+      vehicle: group.vehicle,
       quantity: 1,
+      unitPrice,
       totalAmount: unitPrice,
-      currency: snapshot.currency,
-      totalPayable: snapshot.totalPayable,
-      totalPayableSource: snapshot.totalPayableSource,
-      deliveryDays: snapshot.deliveryDays,
-    },
-    status: 'pending_dealer_confirmation',
-    dealerNote: note,
-    purchaseDate: new Date(),
-    history: [{
-      at: new Date(),
-      actor: actor || buyer._id,
-      actorRole: actor ? 'admin' : 'buyer',
-      action: 'purchase_initiated',
-      fromStatus: null,
-      toStatus: 'pending_dealer_confirmation',
-      note: note || '',
-    }],
-  });
+      quotationSnapshot: snapshot,
+      agreedTerms: {
+        unitPrice,
+        quantity: 1,
+        totalAmount: unitPrice,
+        currency: snapshot.currency,
+        totalPayable: snapshot.totalPayable,
+        totalPayableSource: snapshot.totalPayableSource,
+        deliveryDays: snapshot.deliveryDays,
+      },
+      status: 'pending_dealer_confirmation',
+      dealerNote: note,
+      purchaseDate: new Date(),
+      history: [{
+        at: new Date(),
+        actor: actor || buyer._id,
+        actorRole: actor ? 'admin' : 'buyer',
+        action: 'purchase_initiated',
+        fromStatus: null,
+        toStatus: 'pending_dealer_confirmation',
+        note: note || '',
+      }],
+    });
+  } catch (err) {
+    // The unique (group, buyer) index is the final guard against a concurrent
+    // double-submit. Never create a second purchase row for the same buyer.
+    if (err.code === 11000) throw ApiError.conflict('A purchase already exists for this buyer in this group');
+    throw err;
+  }
 
   const dealerRecipient = await dealerUser(offer.dealer);
   if (dealerRecipient) {
@@ -583,6 +593,34 @@ async function cancel(purchase, reason, actor, ip = '') {
   return purchase;
 }
 
+/**
+ * Safe dealer-side "delete": archive one purchase from operational listings.
+ * The purchase, its invoices, evidence, payment records and audit history are
+ * preserved — nothing is cascade-deleted.
+ */
+async function archiveForDealer(purchase, { dealerId, reason = '', actor, ip = '' } = {}) {
+  if (!purchase) throw ApiError.notFound('Purchase not found');
+  if (String(purchase.dealer) !== String(dealerId)) throw ApiError.forbidden('This purchase does not belong to your dealership');
+  if (purchase.isDeleted) throw ApiError.conflict('This purchase has already been archived');
+  const from = purchase.status;
+  const now = new Date();
+  purchase.isDeleted = true;
+  purchase.deletedBy = actor;
+  purchase.deletedAt = now;
+  purchase.deleteReason = String(reason || '').slice(0, 500);
+  await recordHistory(purchase, {
+    action: 'purchase_archived',
+    fromStatus: from,
+    toStatus: from,
+    actor,
+    actorRole: 'dealer',
+    note: purchase.deleteReason || 'Archived from dealer purchase list; financial records preserved',
+  });
+  await purchase.save();
+  await writeAudit({ actor, action: 'purchase.archived', purchase, note: purchase.deleteReason, ip, metadata: { fromStatus: from, toStatus: from } });
+  return purchase;
+}
+
 /** Groups whose deal is selected and still within the purchase window. */
 async function eligibleGroups() {
   const now = new Date();
@@ -659,6 +697,7 @@ async function overview() {
     evidence_submitted: byStatus.evidence_submitted || 0,
     under_verification: byStatus.under_verification || 0,
     verified: byStatus.verified || 0,
+    completed: byStatus.completed || 0,
     cancelled: byStatus.cancelled || 0,
     totalVerifiedValue: verifiedValue[0]?.value || 0,
   };
@@ -667,6 +706,7 @@ async function overview() {
 async function adminList(q = {}) {
   const filter = {};
   if (q.status) filter.status = q.status;
+  if (q.deliveryStatus) filter['delivery.status'] = q.deliveryStatus;
   if (hasValue(q.from) || hasValue(q.to)) {
     filter.createdAt = {};
     if (hasValue(q.from)) filter.createdAt.$gte = new Date(q.from);
@@ -682,6 +722,7 @@ async function adminList(q = {}) {
     ]);
     const or = [
       { $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: term, options: 'i' } } },
+      { purchaseReferenceId: rx },
       { group: { $in: groups } },
       { dealer: { $in: dealers } },
       { buyer: { $in: buyers } },
@@ -706,15 +747,65 @@ async function adminList(q = {}) {
   return { items, page, limit, total };
 }
 
+/** Shared derived fields for buyer/dealer list rows — same source as details. */
+function decoratePurchaseViews(items, paymentsByPurchase = {}) {
+  return items.map((purchase) => {
+    const progress = buildPurchaseProgress(purchase, {
+      advanceInvoice: purchase.advanceInvoice,
+      agreements: purchase.activeAgreement ? [purchase.activeAgreement] : [],
+      paymentRecords: paymentsByPurchase[String(purchase._id)] || [],
+    });
+    return {
+      ...purchase,
+      progress,
+      evidenceCount: progress.evidenceCount,
+      vehicleDetails: effectiveVehicleDetails(purchase),
+    };
+  });
+}
+
 async function getDetails(id) {
   const purchase = await Purchase.findById(id).populate(PURCHASE_POPULATE).lean();
   if (!purchase) return null;
-  const invoice = purchase.invoice || (await require('./invoice.service').getInvoiceForPurchase(purchase._id));
+  const PurchaseAgreement = require('../models/PurchaseAgreement');
+  const PaymentRecord = require('../models/PaymentRecord');
+  const DeliveryDispute = require('../models/DeliveryDispute');
+  const { computePurchaseTotals } = require('./billingLedger.service');
+
+  const [invoice, agreements, paymentRecords, disputes] = await Promise.all([
+    purchase.invoice ? Promise.resolve(purchase.invoice) : require('./invoice.service').getInvoiceForPurchase(purchase._id),
+    PurchaseAgreement.find({ purchase: purchase._id }).sort({ version: -1 }).lean(),
+    PaymentRecord.find({ purchase: purchase._id }).populate('verifiedBy', 'name email').sort({ createdAt: -1 }).lean(),
+    DeliveryDispute.find({ purchase: purchase._id }).populate('resolution.resolvedBy', 'name email').sort({ createdAt: -1 }).lean(),
+  ]);
+
+  const verifiedPayments = paymentRecords.filter((pr) => pr.verificationStatus === 'verified');
+  const billingTotals = computePurchaseTotals(purchase, purchase.advanceInvoice, verifiedPayments);
+  const progress = buildPurchaseProgress(purchase, {
+    advanceInvoice: purchase.advanceInvoice,
+    agreements,
+    paymentRecords,
+  });
+
   const activity = [
     ...(purchase.history || []).map((e) => ({ ...e, source: 'lifecycle' })),
     ...(purchase.verificationHistory || []).map((e) => ({ ...e, source: 'verification' })),
+    ...(purchase.delivery?.history || []).map((e) => ({ ...e, source: 'delivery' })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
-  return { ...purchase, invoice: invoice || null, activity };
+
+  return {
+    ...purchase,
+    purchaseReferenceId: purchase.purchaseReferenceId || `PUR-${new Date(purchase.createdAt).getFullYear()}-${String(purchase._id).slice(-8).toUpperCase()}`,
+    invoice: invoice || null,
+    agreements,
+    paymentRecords,
+    billingTotals,
+    disputes,
+    activity,
+    progress,
+    evidenceCount: progress.evidenceCount,
+    vehicleDetails: effectiveVehicleDetails(purchase),
+  };
 }
 
 module.exports = {
@@ -729,9 +820,11 @@ module.exports = {
   requestEvidence,
   rejectEvidence,
   cancel,
+  archiveForDealer,
   eligibleGroups,
   overview,
   adminList,
+  decoratePurchaseViews,
   getDetails,
   notifyAdmins,
 };

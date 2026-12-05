@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/purchase.controller');
 const advanceCtrl = require('../controllers/advanceInvoice.controller');
+const handoverCtrl = require('../controllers/handover.controller');
 const { protect, authorize, requireVerifiedDealer, restrictUnverifiedDealer } = require('../middleware/auth');
 const { uploadDocument, uploadDocuments } = require('../middleware/upload');
 const validate = require('../middleware/validate');
@@ -14,6 +15,12 @@ const {
   purchaseDecisionReasonSchema,
   advanceEvidenceSchema,
   advanceVerificationSchema,
+  handoverDetailsSchema,
+  dealerDeliveredSchema,
+  buyerConfirmDeliverySchema,
+  buyerDisputeDeliverySchema,
+  agreementReviseSchema,
+  purchaseArchiveSchema,
 } = require('../utils/validators');
 
 router.use(protect);
@@ -41,6 +48,7 @@ router.post('/:id/cancel', validate(idParam, 'params'), validate(purchaseCancelS
 /* Dealer */
 router.patch('/:id/confirm', requireVerifiedDealer, validate(idParam, 'params'), ctrl.dealerConfirm);
 router.post('/:id/decline', requireVerifiedDealer, validate(idParam, 'params'), validate(purchaseDecisionReasonSchema), ctrl.dealerDecline);
+router.delete('/:id', requireVerifiedDealer, validate(idParam, 'params'), validate(purchaseArchiveSchema), ctrl.archivePurchase);
 
 /* Admin purchase access is strictly read-only */
 router.patch('/:id/verification', authorize('admin'), ctrl.readOnlyAdminPurchase, validate(idParam, 'params'), validate(purchaseStatusUpdateSchema), ctrl.adminSetStatus);
@@ -50,5 +58,16 @@ router.post('/:id/verification/reject', authorize('admin'), ctrl.readOnlyAdminPu
 /* Dealer sale invoice (buyer / dealer / admin only) */
 router.get('/:id/invoice', validate(idParam, 'params'), ctrl.getInvoice);
 router.get('/:id/invoice/pdf', validate(idParam, 'params'), ctrl.downloadInvoice);
+
+/* Vehicle Purchase & Handover Agreement (versioned, QR-verified PDF) */
+router.get('/:id/agreements', validate(idParam, 'params'), handoverCtrl.getAgreements);
+router.post('/:id/agreements/revise', validate(idParam, 'params'), validate(agreementReviseSchema), handoverCtrl.reviseAgreement);
+router.get('/:id/agreements/pdf', validate(idParam, 'params'), handoverCtrl.downloadAgreementPdf);
+
+/* Vehicle handover details & Mutual Delivery Confirmation */
+router.patch('/:id/handover-details', validate(idParam, 'params'), validate(handoverDetailsSchema), handoverCtrl.updateHandoverDetails);
+router.post('/:id/delivery/dealer-confirm', requireVerifiedDealer, validate(idParam, 'params'), uploadDocument, validate(dealerDeliveredSchema), handoverCtrl.dealerMarkDelivered);
+router.post('/:id/delivery/buyer-confirm', validate(idParam, 'params'), validate(buyerConfirmDeliverySchema), handoverCtrl.buyerConfirmReceived);
+router.post('/:id/delivery/buyer-dispute', validate(idParam, 'params'), uploadDocument, validate(buyerDisputeDeliverySchema), handoverCtrl.buyerReportNotReceived);
 
 module.exports = router;
